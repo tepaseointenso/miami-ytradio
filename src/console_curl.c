@@ -12,6 +12,7 @@
  */
 
 #include "console_curl.h"
+#include "nanodns_packet.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -28,6 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -150,8 +152,42 @@ int __wrap_fcntl(int descriptor, int command, ...)
 
 /* ---- Name lookup --------------------------------------------------------------------------- */
 
+static int console_curl_use_nanodns;
+void console_curl_set_nanodns(int enabled)
+{
+    __atomic_store_n(&console_curl_use_nanodns, enabled != 0, __ATOMIC_RELAXED);
+}
+int console_curl_nanodns(void)
+{
+    return __atomic_load_n(&console_curl_use_nanodns, __ATOMIC_RELAXED);
+}
+
+static int console_curl_lookup_nanodns(const char *name, struct in_addr *address)
+{
+    static unsigned sequence;
+    unsigned char query[512], reply[4096]; size_t length;
+    uint16_t id = (uint16_t)__atomic_add_fetch(&sequence, 1, __ATOMIC_RELAXED);
+    if (nanodns_query(name, id, query, sizeof query, &length)) return EAI_NONAME;
+    int result = EAI_FAIL, fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (fd >= 0) {
+        struct timeval timeout = {3, 0};
+        struct sockaddr_in dns = {0}; dns.sin_len = sizeof dns; dns.sin_family = AF_INET;
+        dns.sin_port = htons(53); inet_pton(AF_INET, "127.0.0.1", &dns.sin_addr);
+        if (!setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout) &&
+            !connect(fd, (struct sockaddr *)&dns, sizeof dns) && send(fd, query, length, 0) == (ssize_t)length) {
+            ssize_t n = recv(fd, reply, sizeof reply, 0);
+            if (n >= 0) result = nanodns_answer(query, length, reply, (size_t)n, (unsigned char *)&address->s_addr) ? EAI_NONAME : 0;
+        }
+        close(fd);
+    }
+    char ip[INET_ADDRSTRLEN] = {0}; if (!result) inet_ntop(AF_INET, address, ip, sizeof ip);
+    FILE *log = fopen("/data/vi-ytm/dns.log", "a");
+    if (log) { fprintf(log, "NanoDNS: %s -> %s (result=%d)\n", name, result ? "FAILED" : ip, result); fclose(log); }
+    return result;
+}
+
 /* IPv4, one address per name, through sceNetResolver on the calling thread. */
-static int console_curl_lookup(const char *name, struct in_addr *address)
+static int console_curl_lookup_system(const char *name, struct in_addr *address)
 {
     if (inet_pton(AF_INET, name, address) == 1)
         return 0;
@@ -169,6 +205,12 @@ static int console_curl_lookup(const char *name, struct in_addr *address)
     }
     (void)sceNetPoolDestroy(pool);
     return result;
+}
+
+static int console_curl_lookup(const char *name, struct in_addr *address)
+{
+    if (inet_pton(AF_INET, name, address) == 1) return 0;
+    return console_curl_nanodns() ? console_curl_lookup_nanodns(name, address) : console_curl_lookup_system(name, address);
 }
 
 int getaddrinfo(const char *node, const char *service, const struct addrinfo *hints,

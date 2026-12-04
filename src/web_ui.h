@@ -29,6 +29,7 @@ button:hover,button:focus-visible{background:rgba(255,255,255,.16)}button:disabl
 .big{width:58px;height:58px;background:linear-gradient(135deg,var(--pink),var(--sun));color:#3B146B;border:0;box-shadow:0 6px 20px rgba(255,155,85,.45)}.big:hover{background:linear-gradient(135deg,var(--pink),var(--sun));filter:brightness(1.08)}.big svg{width:24px;height:24px}
 .vol{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--mute);font-size:13px}.vol svg{width:18px;height:18px;fill:currentColor}
 input[type=range]{accent-color:var(--pink);width:130px}
+input[type=checkbox]{accent-color:var(--pink);width:20px;height:20px;flex:none}.network-toggle{display:flex;align-items:center;gap:12px;cursor:pointer;margin:12px 0}
 .primary{background:linear-gradient(135deg,var(--acc),var(--pink) 55%,var(--acc2));border:0;font-weight:700;padding:13px 22px;box-shadow:0 6px 22px rgba(201,52,155,.4)}.primary:hover{filter:brightness(1.08);background:linear-gradient(135deg,var(--acc),var(--pink) 55%,var(--acc2))}
 .link{background:none;border:0;color:var(--mute);padding:6px 8px;text-decoration:underline}.link:hover{background:none;color:var(--text)}
 h2{font-size:19px;margin:0 0 4px;font-weight:800;letter-spacing:.02em}.sub{color:var(--mute);margin:0 0 16px;font-size:14px}
@@ -86,11 +87,16 @@ details summary:after{content:'▾';color:var(--mute);margin-left:auto}details[o
 
 <section class="card"><details id="queueBox"><summary><h2 data-t="queue"></h2><span class="sub" id="qCount" style="margin:0"></span></summary><ul class="q" id="list"></ul></details></section>
 
+<section class="card"><h2 data-t="networkTitle"></h2>
+<label class="network-toggle"><input id="nanoDNS" type="checkbox" disabled aria-describedby="nanoDNSHelp"><span data-t="nanoDNSLabel"></span></label>
+<p class="sub" id="nanoDNSHelp" data-t="nanoDNSHelp"></p><p class="state" data-t="nanoDNSApply"></p></section>
+
 <section class="card"><h2 data-t="howTitle"></h2><div class="help" style="margin-top:12px"><div><b data-t="how1t"></b><span data-t="how1"></span></div><div><b data-t="how2t"></b><span data-t="how2"></span></div><div><b data-t="how3t"></b><span data-t="how3"></span></div></div></section>
 </div><div class="toast" id="toast"></div>
 <script>
 const T={es:{tagline:'YouTube Music en la radio de Miami Simulator',nowPlaying:'Sonando ahora',nothing:'Nada sonando',pick:'Elige una playlist abajo',connected:'Radio conectada',waiting:'Esperando Miami Simulator',offline:'Sin conexión con la PS5',
 choose:'¿Qué quieres escuchar?',chooseSub:'Elige una playlist: su nombre será el de la emisora en la rueda.',tabMine:'Mis playlists',tabLink:'Pegar enlace',tabFind:'Buscar',findSub:'Busca una canción o un artista y tócala: suena ahora y luego la radio sigue con tu playlist.',find:'Buscar',findPh:'Canción o artista…',searching:'Buscando…',noResults:'Sin resultados',nowOn:'Sonando ahora en la radio',
+networkTitle:'Conexión',nanoDNSLabel:'Usar NanoDNS',nanoDNSHelp:'Actívalo solo si necesitas NanoDNS y su payload está cargado. Usa 127.0.0.1:53 para la radio. Desactivado: DNS de la consola. No cambia los ajustes de red de PS5.',nanoDNSApply:'Se guarda automáticamente y se aplica a las siguientes conexiones. Si una búsqueda falló, repítela después del cambio.',nanoDNSSaved:'Opción de DNS guardada',
 signInWhy:'Conecta tu cuenta de YouTube para ver tus playlists, también las privadas y «Música que me gusta».',signIn:'Conectar con YouTube',
 step1:'En el móvil o el ordenador abre',step2:'Escribe este código:',step3:'Elige tu cuenta y acepta. Esta página se actualiza sola.',copy:'Copiar',copied:'Copiado',cancel:'Cancelar',
 refresh:'Actualizar',signOut:'Cerrar sesión',confirmOut:'¿Cerrar la sesión de YouTube en la consola?',loadingPl:'Cargando tus playlists…',noPl:'No se pudieron leer tus playlists',emptyPl:'No hay playlists en tu cuenta',playing:'Sonando',
@@ -98,6 +104,7 @@ linkSub:'Pega el enlace de una playlist o canción de YouTube o YouTube Music (p
 howTitle:'Cómo escucharla',how1t:'1 · En un vehículo o con audífonos',how1:'Abre la rueda de radio: la emisora es la última, con el icono de YT Music.',how2t:'2 · Cambia de canción',how2:'Con la rueda abierta, L2 / R2, o desde esta página.',how3t:'3 · Todo desde aquí',how3:'La PS5 descarga y reproduce el audio; esta página solo la controla.'},
 en:{tagline:'YouTube Music on the Miami Simulator radio',nowPlaying:'Now playing',nothing:'Nothing playing',pick:'Pick a playlist below',connected:'Radio connected',waiting:'Waiting for Miami Simulator',offline:'No connection to the PS5',
 choose:'What do you want to hear?',chooseSub:'Pick a playlist: its name becomes the station name on the wheel.',tabMine:'My playlists',tabLink:'Paste a link',tabFind:'Search',findSub:'Search for a song or an artist and tap it: it plays now, then the radio goes on with your playlist.',find:'Search',findPh:'Song or artist…',searching:'Searching…',noResults:'No results',nowOn:'Now playing on the radio',
+networkTitle:'Connection',nanoDNSLabel:'Use NanoDNS',nanoDNSHelp:'Enable only if needed and the NanoDNS payload is running. Uses 127.0.0.1:53 for the radio. Off: console DNS. Does not change PS5 network settings.',nanoDNSApply:'Saved automatically; applies to subsequent connections. Retry a failed search after changing it.',nanoDNSSaved:'DNS option saved',
 signInWhy:'Connect your YouTube account to see your playlists, private ones and “Liked music” too.',signIn:'Connect with YouTube',
 step1:'On your phone or computer open',step2:'Enter this code:',step3:'Pick your account and allow. This page updates by itself.',copy:'Copy',copied:'Copied',cancel:'Cancel',
 refresh:'Refresh',signOut:'Sign out',confirmOut:'Sign out of YouTube on the console?',loadingPl:'Loading your playlists…',noPl:'Could not read your playlists',emptyPl:'No playlists in your account',playing:'Playing',
@@ -109,6 +116,10 @@ function applyLang(){document.documentElement.lang=LANG;document.querySelectorAl
 let toastT;function toast(m){let e=$('toast');e.textContent=m;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),4000);}
 async function post(path,data){let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-VI-YTM':'1'},body:JSON.stringify(data||{})});if(!r.ok)throw Error(await r.text());}
 const fail=e=>toast(e.message);
+let nanoDNSSaving=false,nanoDNSConfirmed=false,networkRevision=0;
+$('nanoDNS').onchange=async()=>{if(nanoDNSSaving)return;const box=$('nanoDNS'),enabled=box.checked;nanoDNSSaving=true;networkRevision++;box.disabled=true;
+ try{await post('/api/network',{nano_dns:enabled});nanoDNSConfirmed=enabled;toast(t('nanoDNSSaved'));}
+ catch(e){box.checked=nanoDNSConfirmed;fail(e);}finally{nanoDNSSaving=false;networkRevision++;box.disabled=false;}};
 const thumb=id=>id?'https://i.ytimg.com/vi/'+encodeURIComponent(id)+'/mqdefault.jpg':'';
 function tab(n){['Mine','Find','Link'].forEach(k=>{$('tab'+k).classList.toggle('sel',k===n);$('pane'+k).classList.toggle('hidden',k!==n);});if(n==='Find')$('q').focus();}
 $('tabMine').onclick=()=>tab('Mine');$('tabFind').onclick=()=>tab('Find');$('tabLink').onclick=()=>tab('Link');
@@ -135,13 +146,14 @@ $('refresh').onclick=playlists;
 function mark(){document.querySelectorAll('.tile').forEach(d=>{let on=current.includes('list='+d.dataset.id);d.classList.toggle('active',on);d.querySelector('.badge').classList.toggle('hidden',!on);});}
 const PLAY='<path d="M8 5v14l11-7z"/>',PAUSE='<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
 let queueKey='',lastLang='',coverId='';
-async function update(){try{let s=await(await fetch('/api/status',{cache:'no-store'})).json();
+async function update(){const requestedNetworkRevision=networkRevision;try{let s=await(await fetch('/api/status',{cache:'no-store'})).json();
  if(s.lang&&s.lang!==lastLang){lastLang=LANG=s.lang;applyLang();queueKey='';if(loaded)playlists();}document.body.classList.add('ready');
  $('station').textContent=s.name||'YT Music';document.title=(s.name||'YT Music')+' · Miami YTRadio';
  let cur=s.queue[s.index];let has=!!(cur&&s.title);
  $('title').textContent=has?s.title:t('nothing');$('artist').textContent=has?(cur.artist||''):t('pick');
  let id=has?cur.id:'';if(id!==coverId){coverId=id;let u=thumb(id);$('cover').style.backgroundImage=u?'url("'+u+'")':'';$('bgart').style.backgroundImage=u?'url("'+u+'")':'';}
- $('state').textContent=s.state;$('error').textContent=s.error;
+  $('state').textContent=s.state;$('error').textContent=s.error;
+  if(!nanoDNSSaving&&requestedNetworkRevision===networkRevision){nanoDNSConfirmed=s.nano_dns===true;$('nanoDNS').checked=nanoDNSConfirmed;$('nanoDNS').disabled=false;}
  playing=!s.paused&&!s.stopped&&s.queue.length>0;$('playIcon').innerHTML=playing?PAUSE:PLAY;
  $('pill').classList.toggle('on',!!s.game_ready);$('gameTxt').textContent=s.game_ready?t('connected'):t('waiting');
  current=s.url||'';mark();

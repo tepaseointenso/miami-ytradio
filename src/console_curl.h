@@ -37,6 +37,12 @@ extern "C"
      * An app that needs its own CURLOPT_SOCKOPTFUNCTION calls console_curl_nonblocking() in it. */
     void console_curl_setup(CURL *easy);
 
+    /* Process-local resolver preference. Default: system resolver (0).
+     * NanoDNS (1) sends IPv4 A queries to 127.0.0.1:53, with no silent fallback.
+     * Atomic selection; affects subsequent lookups, not an already running request. */
+    void console_curl_set_nanodns(int enabled);
+    int console_curl_nanodns(void);
+
     /* Sets SO_NBIO on a socket. 0 on success. */
     int console_curl_nonblocking(int socket);
 

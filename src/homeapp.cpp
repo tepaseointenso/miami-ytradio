@@ -14,9 +14,13 @@
 #include <sys/stat.h>
 
 extern "C" {
-int sceAppInstUtilInitialize(void);
-int sceAppInstUtilAppInstallTitleDir(const char *title_id, const char *dir, void *unused);
+// Looked up at run time, not imported: some firmware (13.40) lacks sceAppInstUtilAppInstallTitleDir and the loader
+// would refuse to start the payload. Looked up through the kernel's module tables (ps5/kernel.h).
+// Without it the home screen tile is skipped and the radio still works.
+int sceKernelLoadStartModule(const char *path, size_t argc, const void *argv, uint32_t flags, void *opt, int *res);
 }
+#include <ps5/kernel.h>
+#include <unistd.h>
 
 static const char *APP_ID = "VYTM00001";
 
@@ -47,9 +51,18 @@ void home_app_install(int port) {
     if (!write_file(pj.c_str(), param.data(), param.size()) || !write_file(ic.c_str(), APP_ICON_PNG, sizeof APP_ICON_PNG)) {
         yt::log::line("home app: could not write %s", sys.c_str()); return;
     }
-    int e = sceAppInstUtilInitialize();
+    int lib = sceKernelLoadStartModule("/system/common/lib/libSceAppInstUtil.sprx", 0, nullptr, 0, nullptr, nullptr);
+    uint32_t h = 0; int hr = kernel_dynlib_handle(getpid(), "libSceAppInstUtil.sprx", &h);
+    auto init = (int (*)(void))kernel_dynlib_dlsym(getpid(), h, "sceAppInstUtilInitialize");
+    auto install = (int (*)(const char *, const char *, void *))kernel_dynlib_dlsym(getpid(), h, "sceAppInstUtilAppInstallTitleDir");
+    if (hr || !init || !install) {
+        yt::log::line("home app: sceAppInstUtil not available on this firmware (load %x, handle %d/%x, init %d, install %d): tile skipped",
+                      (unsigned)lib, hr, h, init != nullptr, install != nullptr);
+        return;
+    }
+    int e = init();
     if (e) { yt::log::line("home app: sceAppInstUtilInitialize %x", (unsigned)e); return; }
-    e = sceAppInstUtilAppInstallTitleDir(APP_ID, "/user/app/", nullptr);
+    e = install(APP_ID, "/user/app/", nullptr);
     yt::log::line("home app: %s registered (sceAppInstUtilAppInstallTitleDir %x)", APP_ID, (unsigned)e);
     if (!e) { FILE *f = fopen("/data/vi-ytm/app-registered", "w"); if (f) fclose(f); }
 }

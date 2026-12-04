@@ -70,6 +70,11 @@ navegador de la consola.
 > Miami YTRadio funciona por sí solo. Si usas otro mod o parche de radio que añada una emisora personalizada,
 > desactiva esa emisora: los dos usan la misma emisora oculta del juego.
 
+> [!WARNING]
+> **Incompatibilidad conocida: el parche «First person» del Patch Manager (PS Patch System).** Con él activado, el
+> juego se cierra mientras carga (el fallo ocurre dentro del código de ese parche). Desactívalo. Otros parches, como
+> «No clothing», funcionan junto con Miami YTRadio.
+
 ## Instalación
 
 1. **Descarga** `miami-ytradio.elf` de la [última release](../../releases/latest).

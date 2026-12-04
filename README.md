@@ -69,6 +69,11 @@ control it from a web page the PS5 serves, on your phone, your computer or the c
 > Miami YTRadio works on its own. If you also use another radio mod or patch that adds a custom station, turn that
 > station off: both use the same hidden station of the game.
 
+> [!WARNING]
+> **Known incompatibility: the "First person" patch in Patch Manager (PS Patch System).** With it enabled, the game
+> crashes while loading (the crash is inside that patch's own code). Turn it off. Other patches, such as "No clothing",
+> work together with Miami YTRadio.
+
 ## Installation
 
 1. **Download** `miami-ytradio.elf` from the [latest release](../../releases/latest).

@@ -77,11 +77,12 @@ v1.0.3 or later:
 
 | Patch | Status | Notes |
 |---|---|---|
+| **No Motion Blur**, **No Bloom**, **No Camera Shake**, **No Vignette**, **No Dark Edges**, **No depth of field**, **No lens flare**, **Skip intro logos**, **Close game fix**, **Weather fix**, **Mandy replaces Lucia**, **Freecam** | ✅ Works | Tested all together with Miami YTRadio. |
 | **No clothing** | ✅ Works | The station plays in vehicles. On foot with the headphones on it does **not** play. |
 | **Gyro aim** | ✅ Works | Both work at the same time. Needs Miami YTRadio v1.0.3 or later: older versions don't show the station with this patch on. |
 | **First person** | ❌ Crashes the game | The game crashes while loading **even without Miami YTRadio** (tested): the problem is in that patch itself, inside its own code. Turn it off. |
 | **Custom radio** (VI-Patch payload) | ❌ Don't combine | Miami YTRadio uses that same hidden station, so the two clash. |
-| All the others | ❔ Not tested | None of them writes to the parts of the game Miami YTRadio changes, so no conflict is expected. They haven't been tried in game yet. |
+| All the others | ❔ Should work | Not tried in game yet, but none of them writes to the parts of the game Miami YTRadio changes. |
 
 Tried another patch? Open an issue and say how it went, and it will be added to this table.
 

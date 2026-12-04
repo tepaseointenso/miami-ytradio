@@ -81,7 +81,7 @@ v1.0.3 o posterior:
 | **No Motion Blur**, **No Bloom**, **No Camera Shake**, **No Vignette**, **No Dark Edges**, **No depth of field**, **No lens flare**, **Skip intro logos**, **Close game fix**, **Weather fix**, **Mandy replaces Lucia**, **Freecam** | ✅ Funciona | Probados todos a la vez junto con Miami YTRadio. |
 | **No clothing** | ✅ Funciona | La emisora suena en vehículos. A pie con los audífonos puestos **no** suena. |
 | **Gyro aim** | ✅ Funciona | Los dos funcionan a la vez. Necesita Miami YTRadio v1.0.3 o posterior: con versiones anteriores la emisora no aparece con este parche activado. |
-| **First person** | ❌ Cierra el juego | El juego se cierra mientras carga **incluso sin Miami YTRadio** (probado): el problema es del propio parche, dentro de su código. Desactívalo. |
+| **First person** | ❌ Cierra el juego | El juego se cierra mientras carga **incluso sin Miami YTRadio** (probado). El parche pone su código en `0x8F692E0`, pero en la 01.002.001 ahí hay una función real del juego, así que el juego ejecuta el código del parche al llamarla. Desactívalo hasta que se corrija el parche. |
 | **Custom radio** (payload de VI-Patch) | ❌ No combinar | Miami YTRadio usa esa misma emisora oculta y los dos chocan. |
 | Todos los demás | ❔ Deberían funcionar | Todavía no se han probado en el juego, pero ninguno escribe en las partes del juego que modifica Miami YTRadio. |
 

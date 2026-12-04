@@ -52,6 +52,7 @@ navegador de la consola.
 | 🔎 **Búsqueda de canciones** | Busca una canción o un artista y tócala: suena al momento y después la radio sigue con tu playlist. |
 | 🔗 **Sin cuenta también** | Pega el enlace de una playlist pública u oculta, o de una canción suelta. |
 | 🎮 **Atajos del mando** | Con la rueda abierta sobre la emisora, **R2** pasa a la siguiente y **L2** vuelve a la anterior. |
+| 🔀 **Aleatorio** | Un botón en la página reproduce la playlist en orden aleatorio, sin repetir canciones. **R2** / **L2** siguen ese orden también. |
 | 🏷️ **Título en vivo** *(experimental, apagado)* | Si lo activas, el texto de la rueda se actualiza sin cerrarla. Ver [Título en vivo](#título-en-vivo-experimental). |
 | 📱 **App en la pantalla de inicio** | El icono *Miami YTRadio* abre el navegador de la consola con un código QR, para configurarla desde el móvil en segundos. |
 | 🌐 **Español e inglés** | La página, las notificaciones y los textos de la rueda siguen el idioma de la consola. |
@@ -133,15 +134,17 @@ Tienes tres formas:
 ### 3. Escúchala en el juego
 
 Sube a un vehículo, o ponle los audífonos a tu personaje, y abre la rueda de radio. **La emisora es la última de la rueda.** Desde la página puedes pausar,
-cambiar de canción, ajustar el volumen o elegir un tema de la cola cuando quieras.
+cambiar de canción, activar el aleatorio, ajustar el volumen o elegir un tema de la cola cuando quieras.
 
-Con la rueda abierta sobre la emisora, **R2** / **L2** cambian de canción. El tema y el artista de la rueda se
-actualizan la próxima vez que la abras.
+Con la rueda abierta sobre la emisora, **R2** / **L2** cambian de canción. Puedes pulsarlos varias veces seguidas:
+la música cambia medio segundo después de la última pulsación. El tema y el artista de la rueda se actualizan la
+próxima vez que la abras, o al momento con el título en vivo activado.
 
 ### Título en vivo (experimental)
 
-Viene apagado. Si lo activas, el texto de la rueda cambia a la canción nueva sin cerrarla. Para eso, el payload hace
-que el juego salte un instante a la emisora vecina y vuelva. Suele funcionar, pero a veces las emisoras o sus nombres
+Viene apagado. Si lo activas, el texto de la rueda cambia a la canción nueva en cada pulsación de R2 / L2, sin
+cerrarla. Para eso, el payload hace que el juego salte un instante a la emisora vecina y vuelva, lo que provoca un
+cortecito muy breve en la música en cada pulsación. Suele funcionar, pero a veces las emisoras o sus nombres
 pueden desordenarse, así que úsalo bajo tu responsabilidad.
 
 Para activarlo, crea en la consola el archivo `/data/vi-ytm/radio/radio.txt` (por ejemplo con un cliente FTP) con esta
@@ -183,7 +186,7 @@ reproducción).
 - Los mixes de artista de YouTube Music no se pueden cargar.
 - Los directos y los vídeos de más de 20 minutos no salen en la búsqueda.
 - Al reiniciar el payload se conserva la canción, pero empieza desde el principio.
-- Con el título en vivo activado, la canción nueva empieza con menos de un segundo de retraso mientras se refresca
+- Con el título en vivo activado, la música se corta un instante en cada pulsación de R2 / L2 mientras se refresca
   la rueda, y a veces las emisoras pueden desordenarse.
 
 ## Compilar desde el código

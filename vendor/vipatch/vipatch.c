@@ -1555,8 +1555,8 @@ static void rc_pad(void) {
        call, and it was only called on a press -> the first press averaged over normal-speed gameplay (rate ~1 = "wheel not
        open") and was dropped; the next press 250 ms later worked. Now it runs every poll (rate always fresh) and a press
        counts if the wheel was open on Custom within the last 300 ms. A press = one trigger held 2 polls OR a quick tap
-       (one trigger for 1 poll, then released). After a skip both triggers must be up for 150 ms (analog flicker gave
-       prev + next pairs), plus 400 ms between skips. */
+       (one trigger for 1 poll, then released). After a skip both triggers must be up for 60 ms (analog flicker gave
+       prev + next pairs; was 150), plus 100 ms between skips (was 400: fast taps were lost). */
     static uint32_t trig; static int trig_n, trig_done; static int64_t trig_lock, trig_up, wheel_seen;
     int64_t now = now_ms();
     if (wheel_on_custom()) wheel_seen = now;
@@ -1567,13 +1567,17 @@ static void rc_pad(void) {
         if (trig_n == 2 && !trig_done) { fire = 1; which = t; }
     } else {
         if (!t && trig && trig_n == 1 && !trig_done) { fire = 1; which = trig; }   /* quick tap, already released */
-        if (!t) { if (!trig_up) trig_up = now; if (now - trig_up >= 150) trig_done = 0; } else trig_up = 0;
+        if (!t) { if (!trig_up) trig_up = now; if (now - trig_up >= 60) trig_done = 0; } else trig_up = 0;   /* vi-ytm: was 150 (fast taps lost) */
         trig = 0; trig_n = 0;
     }
     if (fire && now >= trig_lock && wheel_seen && now - wheel_seen <= 300) {
         int r2 = which == 2;
-        player_cmd(r2 ? "next" : "prev");
-        trig_lock = now + 400; trig_done = 1;
+        /* vi-ytm, console 2026-12-04: the game crashed (heap corruption in its own malloc, CE-108255-1) when our audio
+           switched within a moment of an R2 press on the open wheel; R2 alone or a switch alone (web / API, wheel open)
+           never did. "wnext" / "wprev": the player shows the new song's name at once and switches the audio only after
+           0.5 s without presses, never at the press. */
+        player_cmd(r2 ? "wnext" : "wprev");
+        trig_lock = now + 100; trig_done = 1;   /* vi-ytm: was 400 (fast taps were lost); both triggers up 60 ms between presses */
         lg("Radio: wheel open on Custom: %s: %s song", r2 ? "R2" : "L2", r2 ? "next" : "previous");
     }
     g_pad_last = h;
@@ -1666,7 +1670,15 @@ static void ri_install(void) {
     hexb(RI_CAVE_HEX, cave, RI_CAVE_LEN);
     if (phys_rw(g_base + RI_CAVE, cur, RI_CAVE_LEN, 0)) { lg("Radio inject: cave area unreadable: off"); g_ri = -1; return; }
     if (memcmp(cur, cave, RI_CAVE_LEN)) {
-        for (int i = 0; i < RI_CAVE_LEN; i++) if (cur[i]) { lg("Radio inject: cave area 0x%x not free: off", RI_CAVE); g_ri = -1; return; }
+        int used = 0; for (int i = 0; i < RI_CAVE_LEN; i++) if (cur[i]) used = 1;
+        if (used && slot == cave_va) {
+            /* vi-ytm: an older cave of an earlier payload (the own block is ours): the slot goes back to the game's own
+               GenerateFrame, 0.2 s for calls already inside the old code, then the new code and the slot again */
+            uint64_t genf = g_base + RI_GENF;
+            if (phys_rw(g_base + RI_VT, &genf, 8, 1)) { lg("Radio inject: wave player slot write failed: off"); g_ri = -1; return; }
+            slot = genf; usleep(200000);
+            lg("Radio inject: older cave in the game: replaced");
+        } else if (used) { lg("Radio inject: cave area 0x%x not free: off", RI_CAVE); g_ri = -1; return; }
         if (phys_rw(g_base + RI_CAVE, cave, RI_CAVE_LEN, 1) || phys_rw(g_base + RI_CAVE, cur, RI_CAVE_LEN, 0) || memcmp(cur, cave, RI_CAVE_LEN)) {
             lg("Radio inject: cave write failed: off"); g_ri = -1; return;
         }
@@ -1977,7 +1989,8 @@ static int lv_input_idle(int64_t now) {
     uint32_t h = 0; float rs[2] = {0};
     if (rc_rd(g_base + PAD0_HELD, &h, 4) || rc_rd(g_base + LV_PAD_RX, rs, 8)) { g_lv.pad_t = now; return 0; }
     int stick = !(rs[0] > -0.25f && rs[0] < 0.25f && rs[1] > -0.25f && rs[1] < 0.25f);   /* NaN = busy too */
-    if (h != g_lv.pad_last || stick || (h & 3)) { g_lv.pad_last = h; g_lv.pad_t = now; }
+    h &= ~3u;                                       /* vi-ytm: L2 / R2 do not move the wheel; the text hops right at the press */
+    if (h != g_lv.pad_last || stick) { g_lv.pad_last = h; g_lv.pad_t = now; }
     return now - g_lv.pad_t >= 120;                 /* was 300 (slow, console 2026-12-03) */
 }
 static void lv_fail(const char *why) {
@@ -2016,8 +2029,11 @@ static void lv_tick(void) {
                (long long)(now - g_lv_req_t), open, idle, e != 0, e ? q.count : 0, (long long)(now - g_lv.q_t));   /* vi-ytm diagnostics */
             g_lv_req = 0; return;
         }
-        if (!open || now - g_lv.open_t < 150 || !idle || !e || now - g_lv.q_t < 150 || now - g_lv.last_hop < 2000 ||
-            now - g_lv_req_t < 800 || g_lv_mute != 0xFFFF) return;   /* vi-ytm: quiet text 0.8 s, 2 s apart, previous hop undone */
+        /* vi-ytm, console 2026-12-04: R2 / L2 now change only the text at the press (the audio follows 0.5 s after the last
+           press, main.cpp), so each new text hops at once (150 ms apart, the latest text only; L2 / R2 held do not delay it); the earlier 0.8 s quiet
+           text, 2 s spacing and wait for the previous hop's station to get its own music back made browsing feel slow.
+           The crash those waits were for came from the audio switching at the press. */
+        if (!open || now - g_lv.open_t < 150 || !idle || !e || now - g_lv.q_t < 100 || now - g_lv.last_hop < 150) return;
         if (!strcmp(g_lbl_last, g_lv.done_for)) { g_lv_req = 0; return; }
         int idx = lv_stations(st, &wheel);
         if (idx < 0 || rc_rd(q.ring + (uint64_t)((q.head + q.cap - 1) % q.cap) * sizeof last, &last, sizeof last)) { g_lv_req = 0; return; }

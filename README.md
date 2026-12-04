@@ -51,6 +51,7 @@ control it from a web page the PS5 serves, on your phone, your computer or the c
 | 🔎 **Song search** | Search for a song or an artist and tap it: it plays right away, then the radio carries on with your playlist. |
 | 🔗 **No account needed** | Paste a link to a public or unlisted playlist, or to a single song. |
 | 🎮 **Controller shortcuts** | With the wheel open on the station, **R2** skips to the next song and **L2** goes back. |
+| 🔀 **Shuffle** | One button on the page plays the playlist in random order, with no repeats. **R2** / **L2** follow that order too. |
 | 🏷️ **Live title** *(experimental, off)* | Optionally, the wheel's text updates without closing it. See [Live title](#live-title-experimental). |
 | 📱 **Home screen app** | A *Miami YTRadio* tile opens the console's browser with a QR code, so you can set it up from your phone in seconds. |
 | 🌐 **English and Spanish** | The page, notifications and wheel texts follow the console's language. |
@@ -132,15 +133,17 @@ Use any of these:
 ### 3. Listen in the game
 
 Get in a vehicle, or put on your character's headphones, and open the radio wheel. **The station is the last one on the wheel.** From the settings page you
-can pause, skip, change the volume or pick a song from the queue at any time.
+can pause, skip, turn on shuffle, change the volume or pick a song from the queue at any time.
 
-With the wheel open on the station, **R2** / **L2** change the song. The song and artist on the wheel update the
-next time you open it.
+With the wheel open on the station, **R2** / **L2** change the song. You can press them several times in a row:
+the music changes half a second after the last press. The song and artist on the wheel update the next time you
+open it, or at once with the live title on.
 
 ### Live title (experimental)
 
-Off by default. When it is on, the wheel's text changes to the new song while the wheel is still open. To do it, the
-payload makes the game hop to the neighbouring station and back for an instant. It usually works, but now and then
+Off by default. When it is on, the wheel's text changes to the new song on every R2 / L2 press, while the wheel is
+still open. To do it, the payload makes the game hop to the neighbouring station and back for an instant, which
+causes a very short cut in the music on each press. It usually works, but now and then
 the stations or their names can get mixed up, so use it at your own risk.
 
 To turn it on, create the file `/data/vi-ytm/radio/radio.txt` on the console (for example with an FTP client) with this
@@ -180,8 +183,8 @@ Logs are in `/data/vi-ytm/payload.log` (game integration) and `/data/vi-ytm/radi
 - YouTube Music artist mixes can't be loaded.
 - Live streams and videos longer than 20 minutes are left out of search results.
 - After restarting the payload, the current song is kept, but it starts from the beginning.
-- With the live title on, a new song starts less than a second late while the wheel refreshes, and stations can
-  occasionally get mixed up.
+- With the live title on, the music cuts out very briefly on each R2 / L2 press while the wheel refreshes, and
+  stations can occasionally get mixed up.
 
 ## Building from source
 

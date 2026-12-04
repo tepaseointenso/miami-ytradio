@@ -43,14 +43,18 @@ La propia consola hace todo el trabajo: busca, descarga y decodifica la música,
 ordenador encendido. Se controla desde una página web que sirve la PS5, en el móvil, en el ordenador o en el
 navegador de la consola.
 
+**No necesitas ninguna cuenta:** funciona sin iniciar sesión en nada. Busca cualquier canción o pega un enlace y
+suena. Iniciar sesión con tu cuenta de YouTube es opcional: añade tus propias playlists y, en un futuro, quizá
+también una mejor calidad de sonido.
+
 ## Funciones
 
 | | |
 |---|---|
 | 📻 **Emisora propia** | La última de la rueda, con su icono y con el nombre de la playlist que suena. Como las emisoras del juego, la rueda muestra el tema y el artista bajo el nombre de la playlist, y los controles. |
-| 🔐 **Tu cuenta de YouTube** | Inicio de sesión con código de TV, sin contraseñas ni cookies. Tus playlists, también las privadas y «Música que me gusta», aparecen en la página. |
+| 🔐 **Tu cuenta de YouTube** *(opcional)* | Inicio de sesión con código de TV, sin contraseñas ni cookies. Tus playlists, también las privadas y «Música que me gusta», aparecen en la página. En un futuro quizá permita también una mejor calidad de sonido. |
 | 🔎 **Búsqueda de canciones** | Busca una canción o un artista y tócala: suena al momento y después la radio sigue con tu playlist. |
-| 🔗 **Sin cuenta también** | Pega el enlace de una playlist pública u oculta, o de una canción suelta. |
+| 🔗 **Sin cuenta también** | Todo funciona sin iniciar sesión: busca canciones o pega el enlace de una playlist pública u oculta, o de una canción suelta. |
 | 🎮 **Atajos del mando** | Con la rueda abierta sobre la emisora, **R2** pasa a la siguiente, **L2** vuelve a la anterior y **□ Cuadrado** activa o desactiva el aleatorio. El texto cambia al momento. |
 | 📻 **Radios del juego** | Las radios que encuentras por el mapa también ponen la emisora, con el tema y los controles. |
 | 🔀 **Aleatorio** | Reproduce la playlist en orden aleatorio, sin repetir canciones. Actívalo desde la página o con **□ Cuadrado** en la rueda. **R2** / **L2** siguen ese orden también. |
@@ -66,7 +70,7 @@ navegador de la consola.
 | **Consola** | PS5 con jailbreak, un cargador de payloads ELF en el puerto **9021** (por ejemplo elfldr) y **kstuff** cargado. Probado en firmware **10.01**, **13.40** y **13.60**; cualquier otro firmware con un jailbreak que funcione y kstuff debería funcionar también. El payload **no** necesita ShadowMount ni KrakenMount (solo para abrir el juego, si tu copia se ejecuta desde una imagen montada). |
 | **Juego** | **Miami Simulator, `PPSA38500`, versión 01.002.001.** Otras versiones no son compatibles: el payload las detecta y no hace nada. |
 | **Red** | La PS5 con Internet. El móvil o el ordenador tienen que estar en la **misma red** que la consola para abrir la página. |
-| **Cuenta de YouTube** | Opcional. Sin cuenta funcionan la búsqueda, las playlists públicas u ocultas y los enlaces de canciones. |
+| **Cuenta de YouTube** | **No hace falta.** Sin cuenta funcionan la búsqueda, las playlists públicas u ocultas y los enlaces de canciones. Con cuenta, además, tus propias playlists. |
 
 > [!NOTE]
 > Miami YTRadio funciona por sí solo. Si usas otro mod o parche de radio que añada una emisora personalizada,

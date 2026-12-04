@@ -42,14 +42,18 @@ you search for.
 The console does all the work: it finds, downloads and decodes the music itself, so no computer has to stay on. You
 control it from a web page the PS5 serves, on your phone, your computer or the console's own browser.
 
+**No account needed:** it works without signing in to anything. Search for any song or paste a link and it plays.
+Signing in with your YouTube account is optional: it adds your own playlists, and in the future it may also allow
+better sound quality.
+
 ## Features
 
 | | |
 |---|---|
 | 📻 **A station of its own** | The last station on the wheel, with its own icon, named after the playlist that is playing. Like the game's own stations, the wheel shows the song and the artist under the playlist name, plus the controls. |
-| 🔐 **Your YouTube account** | Sign in with a TV code, with no passwords or cookies. Your playlists, private ones and "Liked music" included, appear on the page. |
+| 🔐 **Your YouTube account** *(optional)* | Sign in with a TV code, with no passwords or cookies. Your playlists, private ones and "Liked music" included, appear on the page. In the future it may also allow better sound quality. |
 | 🔎 **Song search** | Search for a song or an artist and tap it: it plays right away, then the radio carries on with your playlist. |
-| 🔗 **No account needed** | Paste a link to a public or unlisted playlist, or to a single song. |
+| 🔗 **No account needed** | Everything works without signing in: search for songs, or paste a link to a public or unlisted playlist, or to a single song. |
 | 🎮 **Controller shortcuts** | With the wheel open on the station, **R2** skips to the next song, **L2** goes back and **□ Square** turns shuffle on or off. The text changes at once. |
 | 📻 **Radios in the game world** | The radios you find around the map play the station too, with the song and the controls. |
 | 🔀 **Shuffle** | Plays the playlist in random order, with no repeats. Turn it on from the page or with **□ Square** on the wheel. **R2** / **L2** follow that order too. |
@@ -65,7 +69,7 @@ control it from a web page the PS5 serves, on your phone, your computer or the c
 | **Console** | A jailbroken PS5 with an ELF payload loader on port **9021** (for example elfldr) and **kstuff** loaded. Tested on firmware **10.01**, **13.40** and **13.60**; any other firmware with a working jailbreak and kstuff should work too. ShadowMount or KrakenMount is **not** needed by the payload (only to start the game, if your copy runs from a mounted image). |
 | **Game** | **Miami Simulator, `PPSA38500`, version 01.002.001.** Other versions are not supported: the payload detects them and does nothing. |
 | **Network** | Internet access on the PS5. Your phone or computer must be on the **same network** as the console to open the settings page. |
-| **YouTube account** | Optional. Without one you can still use search, public or unlisted playlists, and song links. |
+| **YouTube account** | **Not needed.** Without one you can use search, public or unlisted playlists, and song links. With one you also get your own playlists. |
 
 > [!NOTE]
 > Miami YTRadio works on its own. If you also use another radio mod or patch that adds a custom station, turn that

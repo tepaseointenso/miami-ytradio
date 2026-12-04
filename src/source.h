@@ -15,6 +15,7 @@ struct Found{std::string id,title,artist,thumb;};
 std::vector<Found> source_search(const std::string &query,std::string &error);
 Song source_song(const Track &track,const std::atomic<unsigned> &generation,unsigned expected);
 // Audio quality: which of the formats YouTube offers is downloaded first (the others stay as fallbacks, in order).
+// Only auto is used for now (no setting on the page); the fixed levels stay for a later Premium option.
 //  auto   = high while downloads are fast, normal or low when the last song came in slowly
 //  high   = the highest bitrate (Opus ~130-160 kbps, itag 251)
 //  normal = the best at or under ~100 kbps (Opus ~70 kbps, itag 250)

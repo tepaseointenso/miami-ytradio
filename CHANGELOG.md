@@ -2,9 +2,8 @@
 
 ## Unreleased
 
-- 🎚️ **Audio quality setting** on the settings page: Auto, High (Opus ~130-160 kbps), Normal (~70 kbps) or Low
-  (~50 kbps). Auto uses High and steps down when songs download slowly. It is kept across restarts, and the page shows
-  the bitrate of the song playing.
+- 🎚️ **Automatic audio quality.** The best YouTube offers (Opus ~130-160 kbps), lower when songs download slowly. The
+  settings page shows the bitrate of the song playing.
 
 ## v1.0.4
 

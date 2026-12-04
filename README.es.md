@@ -73,7 +73,8 @@ navegador de la consola.
 > [!WARNING]
 > **Incompatibilidad conocida: el parche «First person» del Patch Manager (PS Patch System).** Con él activado, el
 > juego se cierra mientras carga (el fallo ocurre dentro del código de ese parche). Desactívalo. «No clothing» está probado y
-> funciona junto con Miami YTRadio; los demás parches no se han probado.
+> funciona junto con Miami YTRadio; los demás parches no se han probado. Deja también desactivado el parche
+> **«Custom radio»**: Miami YTRadio usa esa misma emisora oculta y los dos chocan.
 
 ## Instalación
 

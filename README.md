@@ -72,7 +72,8 @@ control it from a web page the PS5 serves, on your phone, your computer or the c
 > [!WARNING]
 > **Known incompatibility: the "First person" patch in Patch Manager (PS Patch System).** With it enabled, the game
 > crashes while loading (the crash is inside that patch's own code). Turn it off. "No clothing" was tested and works
-> together with Miami YTRadio; the other patches have not been tested.
+> together with Miami YTRadio; the other patches have not been tested. Also leave the **"Custom radio"** patch off:
+> Miami YTRadio uses that same hidden station and the two clash.
 
 ## Installation
 

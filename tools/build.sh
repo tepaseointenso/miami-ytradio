@@ -4,8 +4,6 @@ cd "$(dirname "$0")/.."
 : "${PS5_PAYLOAD_SDK:?Set PS5_PAYLOAD_SDK}"
 : "${RADIO_PORTS:?Set RADIO_PORTS}"
 : "${FFMPEG_MIN:?Set FFMPEG_MIN (audio-only FFmpeg, see tools/build-ffmpeg.sh)}"
-export PATH=/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:/opt/homebrew/bin:$PATH
-export LLVM_CONFIG=/opt/homebrew/opt/llvm/bin/llvm-config
 mkdir -p build
 cc="$PS5_PAYLOAD_SDK/bin/prospero-clang"
 cxx="$PS5_PAYLOAD_SDK/bin/prospero-clang++"

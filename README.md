@@ -4,6 +4,13 @@
 
 # Miami YTRadio
 
+> **NEXT-001 trial on current upstream main:** guarded loader/icon alternatives, LPZ text-range exclusion,
+> and an optional **Use NanoDNS** checkbox in the web UI (off by default, saved across restarts).
+> Preserves upstream's Gyro chaining and optional home-tile installer. Console DNS is not changed.
+> See [scope, tests and limitations](docs/UPSTREAM_COMPATIBILITY.md). Not an official release.
+> The user reports this port working on their 13.40 / LPZ / NanoDNS configuration;
+> see the [test report and coverage limits](docs/NEXT-001-TEST-REPORT.md).
+
 **Your YouTube Music, live on the in-game radio of Miami Simulator, on a jailbroken PS5.**
 
 [![Release](https://img.shields.io/github/v/release/tepaseointenso/miami-ytradio?label=release&color=C9349B)](../../releases/latest)

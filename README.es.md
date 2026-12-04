@@ -4,6 +4,13 @@
 
 # Miami YTRadio
 
+> **Variante de prueba NEXT-001, basada en el main actual del autor:** añade alternativas de cargador/icono
+> fuera de la reserva del LPZ analizado y una casilla **«Usar NanoDNS»** en la web. Por defecto está desactivada;
+> guarda la preferencia y no cambia las DNS de PS5. Conserva el soporte de Gyro y el instalador opcional del autor.
+> Consulta [alcance, pruebas y límites](docs/UPSTREAM_COMPATIBILITY.md). No es una release oficial.
+> El usuario ha confirmado su funcionamiento en su configuración con firmware 13.40 y LPZ/NanoDNS;
+> ver [informe de prueba](docs/NEXT-001-TEST-REPORT.md). La build anterior se conserva por separado.
+
 **Tu música de YouTube Music, en directo en la radio de Miami Simulator, en una PS5 con jailbreak.**
 
 [![Release](https://img.shields.io/github/v/release/tepaseointenso/miami-ytradio?label=release&color=C9349B)](../../releases/latest)

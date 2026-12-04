@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- 🎚️ **Audio quality setting** on the settings page: Auto, High (Opus ~130-160 kbps), Normal (~70 kbps) or Low
+  (~50 kbps). Auto uses High and steps down when songs download slowly. It is kept across restarts, and the page shows
+  the bitrate of the song playing.
+
 ## v1.0.4
 
 - 📻 **Works on the radios in the game world.** The radios you find around the map now play the station with the

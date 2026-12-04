@@ -87,17 +87,21 @@ details summary:after{content:'▾';color:var(--mute);margin-left:auto}details[o
 
 <section class="card"><details id="queueBox"><summary><h2 data-t="queue"></h2><span class="sub" id="qCount" style="margin:0"></span></summary><ul class="q" id="list"></ul></details></section>
 
+<section class="card"><h2 data-t="qualTitle"></h2><p class="sub" data-t="qualSub"></p>
+<div class="tabs" id="quality"><button data-q="0" data-t="qAuto"></button><button data-q="1" data-t="qHigh"></button><button data-q="2" data-t="qNormal"></button><button data-q="3" data-t="qLow"></button></div>
+<p class="state" id="qNow"></p></section>
+
 <section class="card"><h2 data-t="howTitle"></h2><div class="help" style="margin-top:12px"><div><b data-t="how1t"></b><span data-t="how1"></span></div><div><b data-t="how2t"></b><span data-t="how2"></span></div><div><b data-t="how3t"></b><span data-t="how3"></span></div></div></section>
 </div><div class="toast" id="toast"></div>
 <script>
-const T={es:{shuffleOn:'Aleatorio activado',shuffleOff:'Aleatorio desactivado',shuffle:'Aleatorio',tagline:'YouTube Music en la radio de Miami Simulator',nowPlaying:'Sonando ahora',nothing:'Nada sonando',pick:'Elige una playlist abajo',connected:'Radio conectada',waiting:'Esperando Miami Simulator',offline:'Sin conexión con la PS5',
+const T={es:{qualTitle:'Calidad de audio',qualSub:'Se aplica a las canciones que aún no se han descargado. Automática baja la calidad si la conexión va lenta.',qAuto:'Automática',qHigh:'Alta',qNormal:'Normal',qLow:'Baja',qualSet:'Calidad de audio',qualNow:'Sonando en',shuffleOn:'Aleatorio activado',shuffleOff:'Aleatorio desactivado',shuffle:'Aleatorio',tagline:'YouTube Music en la radio de Miami Simulator',nowPlaying:'Sonando ahora',nothing:'Nada sonando',pick:'Elige una playlist abajo',connected:'Radio conectada',waiting:'Esperando Miami Simulator',offline:'Sin conexión con la PS5',
 choose:'¿Qué quieres escuchar?',chooseSub:'Elige una playlist: su nombre será el de la emisora en la rueda.',tabMine:'Mis playlists',tabLink:'Pegar enlace',tabFind:'Buscar',findSub:'Busca una canción o un artista y tócala: suena ahora y luego la radio sigue con tu playlist.',find:'Buscar',findPh:'Canción o artista…',searching:'Buscando…',noResults:'Sin resultados',nowOn:'Sonando ahora en la radio',
 signInWhy:'Conecta tu cuenta de YouTube para ver tus playlists, también las privadas y «Música que me gusta».',signIn:'Conectar con YouTube',
 step1:'En el móvil o el ordenador abre',step2:'Escribe este código:',step3:'Elige tu cuenta y acepta. Esta página se actualiza sola.',copy:'Copiar',copied:'Copiado',cancel:'Cancelar',
 refresh:'Actualizar',signOut:'Cerrar sesión',confirmOut:'¿Cerrar la sesión de YouTube en la consola?',loadingPl:'Cargando tus playlists…',noPl:'No se pudieron leer tus playlists',emptyPl:'No hay playlists en tu cuenta',playing:'Sonando',
 linkSub:'Pega el enlace de una playlist o canción de YouTube o YouTube Music (pública u oculta).',play:'Reproducir',queue:'Cola',songs:'canciones',
 howTitle:'Cómo escucharla',how1t:'1 · En un vehículo o con audífonos',how1:'Abre la rueda de radio: la emisora es la última, con el icono de YT Music.',how2t:'2 · Cambia de canción',how2:'Con la rueda abierta, L2 / R2, o desde esta página.',how3t:'3 · Todo desde aquí',how3:'La PS5 descarga y reproduce el audio; esta página solo la controla.'},
-en:{shuffleOn:'Shuffle on',shuffleOff:'Shuffle off',shuffle:'Shuffle',tagline:'YouTube Music on the Miami Simulator radio',nowPlaying:'Now playing',nothing:'Nothing playing',pick:'Pick a playlist below',connected:'Radio connected',waiting:'Waiting for Miami Simulator',offline:'No connection to the PS5',
+en:{qualTitle:'Audio quality',qualSub:'Applies to songs not downloaded yet. Auto lowers the quality when the connection is slow.',qAuto:'Auto',qHigh:'High',qNormal:'Normal',qLow:'Low',qualSet:'Audio quality',qualNow:'Playing in',shuffleOn:'Shuffle on',shuffleOff:'Shuffle off',shuffle:'Shuffle',tagline:'YouTube Music on the Miami Simulator radio',nowPlaying:'Now playing',nothing:'Nothing playing',pick:'Pick a playlist below',connected:'Radio connected',waiting:'Waiting for Miami Simulator',offline:'No connection to the PS5',
 choose:'What do you want to hear?',chooseSub:'Pick a playlist: its name becomes the station name on the wheel.',tabMine:'My playlists',tabLink:'Paste a link',tabFind:'Search',findSub:'Search for a song or an artist and tap it: it plays now, then the radio goes on with your playlist.',find:'Search',findPh:'Song or artist…',searching:'Searching…',noResults:'No results',nowOn:'Now playing on the radio',
 signInWhy:'Connect your YouTube account to see your playlists, private ones and “Liked music” too.',signIn:'Connect with YouTube',
 step1:'On your phone or computer open',step2:'Enter this code:',step3:'Pick your account and allow. This page updates by itself.',copy:'Copy',copied:'Copied',cancel:'Cancel',
@@ -121,6 +125,9 @@ $('findForm').onsubmit=async e=>{e.preventDefault();let q=$('q').value.trim();if
  catch(err){if(n===findN)$('findState').textContent=t('noResults');}finally{if(n===findN)$('findBtn').disabled=false;}};
 $('load').onclick=()=>{let u=$('url').value.trim();if(u)post('/api/load',{url:u}).catch(fail);};
 document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>post('/api/action',{action:b.dataset.action}).catch(fail));
+const QN=['auto','high','normal','low'],QK=['qAuto','qHigh','qNormal','qLow'];let quality=0,qBusy=0;
+function showQuality(){document.querySelectorAll('#quality button').forEach(b=>b.classList.toggle('sel',+b.dataset.q===quality));}
+document.querySelectorAll('#quality button').forEach(b=>b.onclick=()=>{let q=+b.dataset.q;qBusy++;post('/api/action',{action:'quality',value:q}).then(()=>{quality=q;showQuality();toast(t('qualSet')+': '+t(QK[q]));}).catch(fail).finally(()=>qBusy--);});
 let shuffle=false;$('bShuffle').onclick=()=>{let on=!shuffle;post('/api/action',{action:'shuffle',value:on?1:0}).then(()=>{shuffle=on;$('bShuffle').classList.toggle('on',on);toast(t(on?'shuffleOn':'shuffleOff'));}).catch(fail);}; let playing=false;$('bPlay').onclick=()=>post('/api/action',{action:playing?'pause':'resume'}).catch(fail);
 $('volume').oninput=e=>$('volumeText').textContent=e.target.value+'%';
 $('volume').onchange=e=>post('/api/action',{action:'volume',value:+e.target.value}).catch(fail);
@@ -143,7 +150,7 @@ async function update(){try{let s=await(await fetch('/api/status',{cache:'no-sto
  $('title').textContent=has?s.title:t('nothing');$('artist').textContent=has?(cur.artist||''):t('pick');
  let id=has?cur.id:'';if(id!==coverId){coverId=id;let u=thumb(id);$('cover').style.backgroundImage=u?'url("'+u+'")':'';$('bgart').style.backgroundImage=u?'url("'+u+'")':'';}
  $('state').textContent=s.state;$('error').textContent=s.error;
- playing=!s.paused&&!s.stopped&&s.queue.length>0;shuffle=!!s.shuffle;$('bShuffle').classList.toggle('on',shuffle);$('bShuffle').title=t('shuffle');$('playIcon').innerHTML=playing?PAUSE:PLAY;
+ playing=!s.paused&&!s.stopped&&s.queue.length>0;shuffle=!!s.shuffle;if(!qBusy&&QN.indexOf(s.quality)>=0){quality=QN.indexOf(s.quality);showQuality();}$('qNow').textContent=s.itag?t('qualNow')+' '+s.kbps+' kbps (itag '+s.itag+')':'';$('bShuffle').classList.toggle('on',shuffle);$('bShuffle').title=t('shuffle');$('playIcon').innerHTML=playing?PAUSE:PLAY;
  $('pill').classList.toggle('on',!!s.game_ready);$('gameTxt').textContent=s.game_ready?t('connected'):t('waiting');
  current=s.url||'';mark();
  let a=s.account;$('accState').textContent=a.signed_in||a.code?'':a.state;$('accError').textContent=a.error;let flow=!a.signed_in&&!!a.code;

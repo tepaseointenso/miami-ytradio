@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <chrono>
 std::string source_id(const std::string &v,const std::string &key){
  std::string s=v;if(v.find("://")!=std::string::npos){auto start=v.find("://")+3;auto end=v.find('/',start);std::string host=v.substr(start,end-start);if(host!="music.youtube.com"&&host!="www.youtube.com"&&host!="youtube.com"&&host!="youtu.be")return {};
   auto q=v.find(key+"=");if(q!=std::string::npos){q+=key.size()+1;s=v.substr(q,v.find_first_of("&#",q)-q);}else if(key=="v"&&host=="youtu.be"&&end!=std::string::npos)s=v.substr(end+1,v.find_first_of("?#",end+1)-end-1);else return {};
@@ -47,6 +48,23 @@ std::vector<Found> source_search(const std::string &q,std::string &error){
  if(!out.empty())error.clear();else if(error.empty())error=L("Sin resultados","No results");
  yt::log::line("search \"%s\": %zu songs",q.c_str(),out.size());return out;
 }
+static std::atomic<int> quality_{QUALITY_AUTO};
+static std::atomic<long> last_rate_{0}; /* bytes/s of the last complete download, 0 = none yet */
+static const char *const quality_names[]={"auto","high","normal","low"};
+void source_set_quality(int q){if(q>=QUALITY_AUTO&&q<=QUALITY_LOW)quality_=q;}
+int source_quality(){return quality_.load();}
+const char *quality_name(int q){return q>=QUALITY_AUTO&&q<=QUALITY_LOW?quality_names[q]:"auto";}
+int quality_from_name(const std::string &n){for(int q=QUALITY_AUTO;q<=QUALITY_LOW;q++)if(n==quality_names[q])return q;return -1;}
+/* the level auto stands for now: the whole song is downloaded before it plays, so a slow connection gets a smaller file
+   (251 needs ~17 KB/s to keep up with itself; high is kept while downloads run at 3x that) */
+static int effective_quality(int q){if(q!=QUALITY_AUTO)return q;long r=last_rate_.load();return r==0||r>=48*1024?QUALITY_HIGH:r>=20*1024?QUALITY_NORMAL:QUALITY_LOW;}
+/* the order formats are tried in: the best at or under the level's cap first (highest bitrate first), then the ones
+   over it from the smallest up, so a missing preferred format falls back to the nearest one */
+void order_formats(std::vector<yt::Format> &audio,int level){
+ long long cap=level==QUALITY_LOW?64000:level==QUALITY_NORMAL?100000:-1;
+ auto over=[cap](const yt::Format&f){return cap>=0&&f.bitrate>cap;};
+ std::stable_sort(audio.begin(),audio.end(),[&](const yt::Format&a,const yt::Format&b){bool oa=over(a),ob=over(b);if(oa!=ob)return !oa;return oa?a.bitrate<b.bitrate:a.bitrate>b.bitrate;});
+}
 struct Transfer{Song *song;const std::atomic<unsigned>*generation;unsigned expected;};
 static size_t collect(char *p,size_t a,size_t b,void *opaque){auto&t=*(Transfer*)opaque;size_t n=a*b;if(t.generation->load()!=t.expected||n>32*1024*1024-t.song->bytes.size())return 0;t.song->bytes.insert(t.song->bytes.end(),p,p+n);return n;}
 static int progress(void *opaque,curl_off_t,curl_off_t,curl_off_t,curl_off_t){auto&t=*(Transfer*)opaque;return t.generation->load()!=t.expected;}
@@ -54,12 +72,13 @@ Song source_song(const Track &track,const std::atomic<unsigned> &generation,unsi
  Song song;song.track=track;yt::InnerTube y;y.set_timeout(8);std::vector<yt::VideoInfo> variants;std::string error;
  if(!y.player_variants(track.id,&variants,&error)){song.error=error;return song;}
  for(auto&v:variants){if(generation.load()!=expected)return song;std::vector<yt::Format> audio;
+  int setting=quality_.load(),level=effective_quality(setting);
   for(auto&f:v.formats)if(yt::is_audio_codec(f.codec)&&f.content_length<=32*1024*1024)audio.push_back(f);
-  std::sort(audio.begin(),audio.end(),[](const auto&a,const auto&b){return a.bitrate>b.bitrate;});
+  order_formats(audio,level);
   yt::Descrambler decipher;
   for(auto&f:audio){if(generation.load()!=expected)return song;std::string url=f.url;
    if(f.ciphered){if(!decipher.ready()&&!decipher.prepare(v.player_js_url,&error))continue;url=decipher.descramble(f.cipher_url,f.cipher_s,f.cipher_sp,&error);if(url.empty())continue;}
-   song.bytes.clear();
+   song.bytes.clear();auto started=std::chrono::steady_clock::now();
    CURLcode rc=CURLE_OK;long status=0;bool complete=false;
    const size_t chunk=256*1024;
    while(song.bytes.size()<32*1024*1024){
@@ -78,8 +97,9 @@ Song source_song(const Track &track,const std::atomic<unsigned> &generation,unsi
     if(song.bytes.size()==before)break;
     if(f.content_length<=0&&song.bytes.size()-before<chunk){complete=true;break;}
    }
-   yt::log::line("audio id=%s client=%s itag=%d http=%ld bytes=%zu complete=%d result=%d",track.id.c_str(),v.client.c_str(),f.itag,status,song.bytes.size(),complete,(int)rc);
-   if(complete&&rc==CURLE_OK&&!song.bytes.empty()){if(!v.title.empty())song.track.title=v.title;if(song.track.artist.empty())song.track.artist=artist_name(v.author);return song;}error="YouTube audio HTTP "+std::to_string(status)+" / "+curl_easy_strerror(rc);
+   double secs=std::chrono::duration<double>(std::chrono::steady_clock::now()-started).count();
+   yt::log::line("audio id=%s client=%s itag=%d kbps=%lld quality=%s%s%s http=%ld bytes=%zu secs=%.1f complete=%d result=%d",track.id.c_str(),v.client.c_str(),f.itag,f.bitrate/1000,quality_name(setting),setting==QUALITY_AUTO?"->":"",setting==QUALITY_AUTO?quality_name(level):"",status,song.bytes.size(),secs,complete,(int)rc);
+   if(complete&&rc==CURLE_OK&&!song.bytes.empty()){if(secs>0.05&&song.bytes.size()>=256*1024)last_rate_=(long)(song.bytes.size()/secs);song.itag=f.itag;song.kbps=(int)(f.bitrate/1000);if(!v.title.empty())song.track.title=v.title;if(song.track.artist.empty())song.track.artist=artist_name(v.author);return song;}error="YouTube audio HTTP "+std::to_string(status)+" / "+curl_easy_strerror(rc);
   }
  }
  song.bytes.clear();song.error=error.empty()?"YouTube no ofrecio audio reproducible":error;return song;

@@ -14,6 +14,8 @@ void radio_station_name(const char *name);
 int radio_game_status(uint32_t values[8]);
 void radio_volume(int volume);
 int radio_game_diag(char *out,size_t cap);
+void radio_game_quiesce(void);
+void radio_shuffle_shown(int on);
 /* a PS5 system notification with this text as it is (no prefix) */
 void radio_notify(const char *text);
 #ifdef __cplusplus

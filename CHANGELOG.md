@@ -1,24 +1,15 @@
 # Changelog
 
-## v1.0.4 (unreleased)
+## v1.0.4
 
-### Added
-- **Shuffle.** A new button on the settings page plays the playlist in random order, with no repeats until every
-  song has played. **R2** / **L2** follow the same order, songs added later are mixed in, and the setting is kept
-  after restarting the payload. With shuffle on, a newly loaded playlist starts at a random song.
-
-### Changed
-- **Faster R2 / L2.** Each press now shows the next song's name on the wheel at once, and the music changes 0.5 s
-  after the last press. You can press R2 or L2 several times in a row to skip ahead quickly.
-- **Live title** (`live_label=1`): the wheel's text now changes on every press, with no waiting between updates.
-  A very short cut in the music on each press remains.
-- Sending a newer version while the game is running now also replaces the code injected into the game safely.
-
-### Fixed
-- The **Copy** button for the YouTube sign-in code now works when the page is opened by the console's address
-  (plain http). If the browser still refuses, the code is selected so you can copy it by hand.
-- The game could crash when changing songs with R2 / L2 on the open wheel, especially with the character's
-  headphones on.
+- 📻 **Works on the radios in the game world.** The radios you find around the map now play the station with the
+  song, the artist and the controls, just like the radio wheel.
+- 🔀 **Shuffle.** Plays the playlist in random order, with no repeats. Turn it on from the settings page or with
+  **□ Square** on the wheel, which shows whether it is on.
+- 🎵 **Looks like the game's own stations.** The playlist name on top, the song and artist below in the smaller font,
+  and the L2 / R2 controls underneath. The text changes at once when you press R2 or L2.
+- 🛠️ **Fixed crashes when changing songs.** The game could close when skipping songs, or on its own after a while.
+- The **Copy** button for the YouTube sign-in code works again.
 
 ## v1.0.3
 

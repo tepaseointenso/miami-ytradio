@@ -1348,12 +1348,20 @@ static void radvol_tick(void) {
 }
 static long file_size(const char *p) { struct stat st; return stat(p, &st) ? 0 : (long)st.st_size; }
 static int rc_rd(uint64_t a, void *v, size_t n) { return kernel_proc_copyout(g_pid, (intptr_t)a, v, n); }
+/* vi-ytm 1.0.4: writes into the game go through the page tables (phys_rw: page by page, exactly n bytes); the SDK's
+   kernel_proc_copyin only for a page the game has not touched yet (no physical page). Console 2026-12-04: proc copyin
+   wrote past the length it was given (the ring's guard caught the next PCM frames right after the ring's end, the same
+   heap chunk the game aborted on three times). */
+static int game_wr(uint64_t va, const void *src, size_t n) {
+    if (!phys_rw(va, (void *)src, n, 1)) return 0;
+    return kernel_proc_copyin(g_pid, (void *)src, (intptr_t)va, n) ? -1 : 0;
+}
 static int rc_wr(uint64_t a, const void *v, size_t n) {
 #ifdef WTRACK
     wtrack(a, n);
 #endif
     uint8_t chk[0x18];
-    if (kernel_proc_copyin(g_pid, (void *)v, (intptr_t)a, n)) return -1;
+    if (game_wr(a, v, n)) return -1;
     if (n <= sizeof chk && (rc_rd(a, chk, n) || memcmp(chk, v, n))) return -2;
     return 0;
 }
@@ -1533,15 +1541,26 @@ static uint32_t g_pad_last;
 #define RVA_TIMEFLAGS 0xADB71ACu
 #define RVA_GAME_MS   0xAD9857Cu
 static uint64_t g_ri_st;                      /* the unlocked Custom station (radio inject, set in ri_unlock) */
+/* vi-ytm 1.0.4: our music is audible somewhere: the inject cave's hit count (RI_ST +0x34, one per wave player call of our
+   station) moved within the last 300 ms. The physical radios in the world play the station with the player's radio off
+   (console 2026-12-04, their view open: radio +0xF68 / +0xF90 / +0x1008 all 0, the cave still fed). */
+static int ri_audible(void) {
+    static uint32_t last; static int64_t moved;
+    uint32_t h = 0; int64_t now = now_ms();
+    if (phys_rw(g_base + 0xE804E34u, &h, 4, 0)) return 0;   /* RI_ST + 0x34 (RI_ST is defined further down) */
+    if (h != last) { last = h; moved = now; }
+    return moved && now - moved <= 300;
+}
 static int wheel_on_custom(void) {
     static uint32_t ms0; static int64_t t0; static float rate = 1;
     uint32_t ms = 0; uint8_t tf[2] = {0}; int64_t now = now_ms();
     if (rc_rd(g_base + RVA_GAME_MS, &ms, 4) || rc_rd(g_base + RVA_TIMEFLAGS, tf, 2)) return 0;
     if (!t0 || now - t0 >= 250) { if (t0 && now > t0) rate = (float)(uint32_t)(ms - ms0) / (float)(now - t0); t0 = now; ms0 = ms; }
-    if (!g_ri_st || !(tf[0] & 0x04) || tf[1] || !(rate > 0.04f && rate < 0.2f)) return 0;
+    if (!g_ri_st || !(tf[0] & 0x04) || tf[1] || !(rate < 0.2f)) return 0;
     uint64_t ro = 0, cur = 0, em = 0; uint8_t on = 0;
     if (rc_rd(g_base + 0xDCEC6C0u, &ro, 8) || !ro || rc_rd(ro + 0xF68, &cur, 8) || rc_rd(ro + 0xF90, &em, 8) || rc_rd(ro + 0x1008, &on, 1)) return 0;
-    return cur == g_ri_st && on == 1 && em;
+    if (cur == g_ri_st && on == 1 && em && rate > 0.04f) return 1;   /* the radio wheel on Custom */
+    return on != 1 && !cur && ri_audible();       /* vi-ytm: a physical radio's view on our station (time held, player radio off) */
 }
 static void rc_pad(void) {
     if (!g_game || g_rc_state != 2 || !g_rc_play) { g_pad_last = 0; return; }
@@ -1579,6 +1598,13 @@ static void rc_pad(void) {
         player_cmd(r2 ? "wnext" : "wprev");
         trig_lock = now + 100; trig_done = 1;   /* vi-ytm: was 400 (fast taps were lost); both triggers up 60 ms between presses */
         lg("Radio: wheel open on Custom: %s: %s song", r2 ? "R2" : "L2", r2 ? "next" : "previous");
+    }
+    /* vi-ytm 1.0.4: Square (0x80, the pad's bit order: L2 R2 L1 R1 Triangle Circle Cross Square ... L3 0x200 ... Left
+       0x8000) on the open wheel turns shuffle on / off; one toggle per press (was Triangle 0x10: user's choice) */
+    static int64_t sq_lock;
+    if ((h & 0x80) && !(g_pad_last & 0x80) && now >= sq_lock && wheel_seen && now - wheel_seen <= 300) {
+        player_cmd("shuf"); sq_lock = now + 400;
+        lg("Radio: wheel open on Custom: Square: shuffle on / off");
     }
     g_pad_last = h;
 }
@@ -1708,7 +1734,8 @@ static int g_ri_blank;                        /* 0 not yet, 1 in, -1 off */
 static void ri_song(void) {
     if (!g_ri_st) return;
     uint64_t cur = 0;
-    if (!phys_rw(g_base + RI_BLANK_ST, &cur, 8, 0) && cur != g_ri_st) phys_rw(g_base + RI_BLANK_ST, &g_ri_st, 8, 1);   /* also after the bss clear */
+    uint64_t none = 0;                             /* vi-ytm 1.0.4: our station's track stays visible to the game (ri_tt) */
+    if (!phys_rw(g_base + RI_BLANK_ST, &cur, 8, 0) && cur != none) phys_rw(g_base + RI_BLANK_ST, &none, 8, 1);
     if (g_ri_blank) return;
     g_ri_blank = -1;
     uint8_t site[7], c[sizeof RI_BLANK_CODE];
@@ -1743,6 +1770,8 @@ static void ri_song(void) {
 #define RI_LBL_N   0x200u
 #define RI_LBL_OBJ 0x80616726D10ull
 static uint64_t g_lbl_obj, g_lbl_orig; static char g_lbl_last[RI_LBL_N]; static int g_lbl_pre, g_lbl_on;
+static int g_tt_ok;                              /* vi-ytm 1.0.4: the song lines are the game's own (ri_tt): seen once in this
+                                                    game and the hidden station's track has a text id */
 static int g_lv_req; static int64_t g_lv_req_t; static char g_lv_prev[RI_LBL_N];   /* live label: the text changed (lv_tick) */
 static void lbl_cut(char *s, size_t max) {        /* at most max bytes, never inside a UTF-8 character; no '~' (game codes) */
     for (char *p = s; *p; p++) if (*p == '~') *p = '-';
@@ -1751,6 +1780,7 @@ static void lbl_cut(char *s, size_t max) {        /* at most max bytes, never in
     n = max; while (n && ((unsigned char)s[n] & 0xC0) == 0x80) n--;
     s[n] = 0;
 }
+static void lbl_text(char *t); static int ri_label_obj(const char *t); static void lbl_pending(const char *t);
 static void ri_label(void) {
     if (g_rc_cap == 1 && !g_lbl_pre) {             /* first view: fill the capture slot ourselves (lowbit) */
         uint32_t hits = 0; uint64_t vt = 0, str = 0; char tail[20] = {0};
@@ -1761,9 +1791,52 @@ static void ri_label(void) {
             if (!phys_rw(g_base + CAP_RES, &o, 8, 1) && !phys_rw(g_base + CAP_RES + 8, &one, 4, 1)) { g_lbl_pre = 1; lg("Radio inject: name object %llx filled in before the first wheel view", (unsigned long long)o); }
         } else lg("Radio inject: name object not at %llx this time: the capture waits for the wheel", (unsigned long long)RI_LBL_OBJ);
     }
-    if (g_rc_cap != 2) return;
+    char t[RI_LBL_N];
+    lbl_text(t);
+    if (!ri_label_obj(t)) lbl_pending(t);
+}
+static void lbl_text(char *t) {
+    /* radio on (any station, like the game's stations) held 0.5 s, and a song name from the player */
+    uint64_t ro = 0; uint8_t on = 0; char song[128] = {0};
+    rc_rd(g_base + 0xDCEC6C0u, &ro, 8); if (ro) rc_rd(ro + 0x1008, &on, 1);
+    static int seen; static int64_t seen_t;
+    if (on != seen) { seen = on; seen_t = now_ms(); }
+    if (now_ms() - seen_t >= 500) g_lbl_on = seen == 1;
+    if (!g_lbl_on && ri_audible()) g_lbl_on = 1;  /* vi-ytm: a physical radio playing our station (player radio off) */
+    char art[96] = {0}, stn[96] = {0};
+    phys_rw(g_base + RI_STN, stn, sizeof stn - 1, 0);
+    lbl_cut(stn, 60); if (!stn[0]) snprintf(stn, sizeof stn, STATION_NAME);
+    phys_rw(g_base + RI_STG, song, sizeof song - 1, 0);
+    phys_rw(g_base + RI_ART, art, sizeof art - 1, 0);
+    if (g_tt_ok) snprintf(t, RI_LBL_N, "%s", stn);  /* vi-ytm 1.0.4: song and artist are the game's own lines (ri_tt) */
+    else if (g_lbl_on && song[0]) {                /* vi-ytm: laid out like the game's skippable stations (Worldwide FM):
+                                                      L2 -- change song -- R2 / station / song / artist */
+        lbl_cut(song, 90); lbl_cut(art, 90);
+        snprintf(t, RI_LBL_N, "%s~n~%s%s%s~n~~INPUT_SCRIPT_LT~   %s   ~INPUT_SCRIPT_RT~",
+                 stn, song, art[0] ? "~n~" : "", art, L("Cambiar canci\xc3\xb3n", "Change song"));   /* lang.h (radio_game.c) */
+    } else snprintf(t, RI_LBL_N, "%s", stn);
+}
+/* vi-ytm 1.0.4: the names hook puts the u64 at these slots in the text object as soon as the game looks the text up, so
+   the very first wheel view already shows our text (console 2026-12-04: the hidden station's own name showed on the
+   first visit, until the loop swapped it). 0 = leave the game's text. */
+#define LBL_PTR 0xE805A30u                       /* station name */
+#define TT_PTRS 0xE805A20u                       /* song, artist */
+static void hook_ptr(uint32_t slot, uint64_t p) { uint64_t cur = 1; if (!phys_rw(g_base + slot, &cur, 8, 0) && cur != p) phys_rw(g_base + slot, &p, 8, 1); }
+/* no object of ours to write yet: the text in the buffer the hook does not point at, then the hook's pointer to it */
+static void buf_pending(uint32_t slot, uint64_t a, uint64_t b, const char *t, char *last, size_t n) {
+    uint64_t cur = 0, buf; char now[RI_LBL_N]; size_t l = strlen(t) + 1;
+    if (phys_rw(g_base + slot, &cur, 8, 0)) return;
+    if ((cur == a || cur == b) && !strcmp(last, t) && !rc_rd(cur, now, l) && !memcmp(now, t, l)) return;
+    buf = cur == a ? b : a;
+    if (phys_rw(buf, (void *)t, l, 1)) return;
+    hook_ptr(slot, buf); snprintf(last, n, "%s", t);
+}
+static char g_lbl_pend[RI_LBL_N];
+static void lbl_pending(const char *t) { buf_pending(LBL_PTR, g_base + RI_LBL_A, g_base + RI_LBL_B, t, g_lbl_pend, sizeof g_lbl_pend); }
+static int ri_label_obj(const char *t) {
+    if (g_rc_cap != 2) return 0;
     uint64_t obj = 0, vt = 0, str = 0, a = g_base + RI_LBL_A, b = g_base + RI_LBL_B;
-    if (phys_rw(g_base + CAP_RES, &obj, 8, 0) || !obj || rc_rd(obj, &vt, 8) || vt != g_base + 0xA7B7D20u - 0x400000u || rc_rd(obj + 8, &str, 8) || !str) return;
+    if (phys_rw(g_base + CAP_RES, &obj, 8, 0) || !obj || rc_rd(obj, &vt, 8) || vt != g_base + 0xA7B7D20u - 0x400000u || rc_rd(obj + 8, &str, 8) || !str) return 0;
     int mine = str == a || str == b;
     if (obj != g_lbl_obj) { g_lbl_obj = obj; g_lbl_orig = 0; g_lbl_last[0] = 0; }
     if (mine && !g_lbl_orig) g_lbl_orig = 1;          /* already ours (an earlier payload): later strings must be Custom's by text */
@@ -1778,38 +1851,119 @@ static void ri_label(void) {
         if (!custom) {
             static uint64_t told;
             if (told != str) { told = str; lg("Radio inject: label object %llx now holds another station's text (\"%.40s\"): left alone", (unsigned long long)obj, cur); }
-            g_lbl_last[0] = 0; return;
+            g_lbl_last[0] = 0; return 0;
         }
         g_lbl_orig = str; g_lbl_last[0] = 0; lg("Radio inject: wheel label object %llx (string %llx)", (unsigned long long)obj, (unsigned long long)str);
     }
-    /* radio on (any station, like the game's stations) held 0.5 s, and a song name from the player */
-    uint64_t ro = 0; uint8_t on = 0; char song[128] = {0}, t[RI_LBL_N], now[RI_LBL_N];
-    rc_rd(g_base + 0xDCEC6C0u, &ro, 8); if (ro) rc_rd(ro + 0x1008, &on, 1);
-    static int seen; static int64_t seen_t;
-    if (on != seen) { seen = on; seen_t = now_ms(); }
-    if (now_ms() - seen_t >= 500) g_lbl_on = seen == 1;
-    char art[96] = {0}, stn[96] = {0};
-    phys_rw(g_base + RI_STN, stn, sizeof stn - 1, 0);
-    lbl_cut(stn, 60); if (!stn[0]) snprintf(stn, sizeof stn, STATION_NAME);
-    phys_rw(g_base + RI_STG, song, sizeof song - 1, 0);
-    phys_rw(g_base + RI_ART, art, sizeof art - 1, 0);
-    if (g_lbl_on && song[0]) {                     /* vi-ytm: laid out like the game's skippable stations (Worldwide FM):
-                                                      L2 -- change song -- R2 / station / song / artist */
-        lbl_cut(song, 90); lbl_cut(art, 90);
-        snprintf(t, sizeof t, "%s~n~%s%s%s~n~~INPUT_SCRIPT_LT~   %s   ~INPUT_SCRIPT_RT~",
-                 stn, song, art[0] ? "~n~" : "", art, L("Cambiar canci\xc3\xb3n", "Change song"));   /* lang.h (radio_game.c) */
-    } else snprintf(t, sizeof t, "%s", stn);
+    char now[RI_LBL_N];
     size_t l = strlen(g_lbl_last) + 1;                 /* the bss clear or the capture cave wrote over our text: again */
     if (mine && g_lbl_last[0] && (rc_rd(str, now, l) || memcmp(now, g_lbl_last, l))) g_lbl_last[0] = 0;
-    if (!strcmp(t, g_lbl_last)) return;
+    if (!strcmp(t, g_lbl_last)) { if (mine) hook_ptr(LBL_PTR, str); return 1; }
     uint64_t buf = str == a ? b : a;
-    if (phys_rw(buf, t, strlen(t) + 1, 1) || rc_wr(obj + 8, &buf, 8)) { lg("Radio inject: wheel label write failed"); return; }
-    strcpy(g_lbl_last, t);
-    if (mine) phys_rw(str, t, strlen(t) + 1, 1);      /* the old buffer too: a view still holding the old pointer shows the
+    if (phys_rw(buf, (void *)t, strlen(t) + 1, 1) || rc_wr(obj + 8, &buf, 8)) { lg("Radio inject: wheel label write failed"); return 0; }
+    strcpy(g_lbl_last, t); hook_ptr(LBL_PTR, buf); snprintf(g_lbl_pend, sizeof g_lbl_pend, "%s", t);
+    if (mine) phys_rw(str, (void *)t, strlen(t) + 1, 1);      /* the old buffer too: a view still holding the old pointer shows the
                                                           new song, not the previous one (flicker, console 2026-12-03) */
     lg("Radio inject: wheel label \"%s\"", t);
     if (g_lv_prev[0] && strcmp(t, g_lv_prev)) { g_lv_req = 1; g_lv_req_t = now_ms(); }   /* a new text (not a rewrite): live label */
     snprintf(g_lv_prev, sizeof g_lv_prev, "%s", t);
+    return 1;
+}
+/* vi-ytm 1.0.4: song and artist as the game's own lines under the station name, in its small font.
+   The wheel script shows a station's song as the texts "<id>S" and "<id>A" (keys = joaat, lower case), <id> being the
+   text id of the station's current track at the play position: list {u32 ms, u32 id} at track +0xC0, count +0xBC
+   (console 2026-12-04: AfroBank 1062, WKTT 3102, Worldwide FM a mix of 41). The hidden station's own track has one
+   (5007 on that console). Its keys go to TT_KEYS, the names hook records the real text objects of those keys (TT_OBJS)
+   and their string pointers go to our song / artist buffers, two per line used in turn as ri_label does. The station's
+   current track is no longer blanked for this (ri_song): the getter answers for it as for any game station. */
+#define TT_KEYS 0xE805A00u                       /* u32 song, artist, song (our id), artist (our id) keys (payload; the hook compares) */
+#define TT_OBJS 0xE805A10u                       /* u64 song object, u64 artist object (hook) */
+#define TT_BUF  0xE805A40u                       /* song A, song B, artist A, artist B: 0x100 each */
+#define TT_N    0x100u
+#define TT_ALT  987654u                          /* our text id: no game text has it; the hook answers it with our objects */
+static volatile int g_tt_shuffle;               /* vi-ytm: shuffle on / off, shown under the artist (main.cpp sets it) */
+static uint32_t g_tt_keys[4], g_tt_base; static char g_tt_last[2][TT_N], g_tt_pend[2][TT_N]; static uint64_t g_tt_objv[2], g_tt_entry;
+static uint32_t tt_joaat(const char *s) {
+    uint32_t h = 0;
+    for (; *s; s++) { unsigned char c = (unsigned char)*s; if (c >= 'A' && c <= 'Z') c += 32; h += c; h += h << 10; h ^= h >> 6; }
+    h += h << 3; h ^= h >> 11; h += h << 15; return h;
+}
+static uint64_t tt_entry(void) {                 /* the text id of the hidden station's current track (address), as the getter
+                                                    0x1B482B0 picks the track (no lock: reads only) */
+    uint32_t n = 0, cnt = 0; uint64_t arr = 0, list = 0;
+    if (!g_ri_st || rc_rd(g_ri_st + 0x14, &n, 4) || rc_rd(g_ri_st + 0x18, &arr, 8) || !arr || n > 64) return 0;
+    for (uint32_t k = n; k > 0; k--) {
+        uint64_t e = 0; uint32_t f90 = 0, s54 = 0;
+        if (rc_rd(arr + 8ull * (k - 1), &e, 8) || !e || rc_rd(e + 0x90, &f90, 4) || rc_rd(e + 0x54, &s54, 4)) continue;
+        if ((f90 & 0x1f) != 1 || s54 < 2 || s54 > 5) continue;
+        if (!rc_rd(e + 0xbc, &cnt, 4) && cnt && cnt < 4096 && !rc_rd(e + 0xc0, &list, 8) && list) return list + 4;
+        return 0;
+    }
+    return 0;
+}
+static void tt_keys_of(uint32_t id, uint32_t k[2]) {
+    char b[16]; k[0] = k[1] = 0; if (!id || id >= 1000000) return;
+    snprintf(b, sizeof b, "%uS", id); k[0] = tt_joaat(b); snprintf(b, sizeof b, "%uA", id); k[1] = tt_joaat(b);
+}
+static void ri_tt(void) {
+    uint64_t ent = tt_entry(); uint32_t id = 0, keys[4] = {0, 0, 0, 0};
+    if (ent && rc_rd(ent, &id, 4)) ent = 0;
+    if (ent != g_tt_entry) {                       /* another track: the last one's id back as the game had it */
+        uint32_t v = 0;
+        if (g_tt_entry && g_tt_base && !rc_rd(g_tt_entry, &v, 4) && v == TT_ALT) rc_wr(g_tt_entry, &g_tt_base, 4);
+        g_tt_entry = ent; g_tt_base = ent && id != TT_ALT ? id : 0;
+    }
+    if (g_tt_base) { tt_keys_of(g_tt_base, keys); tt_keys_of(TT_ALT, keys + 2); }
+    uint32_t cur[4] = {0, 0, 0, 0};
+    if (phys_rw(g_base + TT_KEYS, cur, 16, 0)) return;
+    if (memcmp(cur, keys, 16) || memcmp(g_tt_keys, keys, 16)) {   /* a new track (or the bss clear): new keys, objects again */
+        uint64_t z[2] = {0, 0};
+        phys_rw(g_base + TT_KEYS, keys, 16, 1); phys_rw(g_base + TT_OBJS, z, 16, 1);
+        memcpy(g_tt_keys, keys, 16); g_tt_objv[0] = g_tt_objv[1] = 0; g_tt_last[0][0] = g_tt_last[1][0] = 0;   /* g_tt_ok stays: the
+                                                    next wheel view takes the new track's objects (no full label meanwhile) */
+        if (keys[0]) lg("Radio song lines: hidden station track text id %u (keys %08x %08x)", g_tt_base, keys[0], keys[1]);
+    }
+    if (!keys[0]) { g_tt_ok = 0; return; }
+    g_tt_ok = 1;                                   /* the label is the station name alone from the first view on: the hook
+                                                      fills the song lines (TT_PTRS) before the payload sees their objects */
+    char song[128] = {0}, art[96] = {0}, txt[2][TT_N];
+    phys_rw(g_base + RI_STG, song, sizeof song - 1, 0);
+    phys_rw(g_base + RI_ART, art, sizeof art - 1, 0);
+    lbl_cut(song, 90); lbl_cut(art, 90);
+    if (!g_lbl_on || !song[0]) song[0] = art[0] = 0;  /* radio off / no song yet: no lines (an empty text is "no line") */
+    snprintf(txt[0], TT_N, "%s", song);
+    char shuf[64] = "";                            /* Square on the open wheel turns it on / off (rc_pad) */
+    if (g_tt_shuffle >= 0) snprintf(shuf, sizeof shuf, "~INPUT_SCRIPT_RLEFT~ %s~n~",
+                                    g_tt_shuffle ? L("Aleatorio: activado", "Shuffle: on") : L("Aleatorio: desactivado", "Shuffle: off"));
+    if (song[0]) snprintf(txt[1], TT_N, "%s~n~ ~n~%s~INPUT_SCRIPT_LT~      %s      |      %s      ~INPUT_SCRIPT_RT~",
+                          art, shuf, L("Anterior", "Previous"), L("Siguiente", "Next"));   /* L2  previous  |  next  R2, each
+                                                      word centred between its button and the bar (user's layout) */
+    else txt[1][0] = 0;
+    uint64_t objs[2] = {0, 0};
+    if (phys_rw(g_base + TT_OBJS, objs, 16, 0)) return;
+    int changed = 0;
+    for (int k = 0; k < 2; k++) {
+        uint64_t obj = objs[k], vt = 0, str = 0, a = g_base + TT_BUF + k * 2 * TT_N, b = a + TT_N;
+        if (!obj || rc_rd(obj, &vt, 8) || vt != g_base + 0xA7B7D20u - 0x400000u || rc_rd(obj + 8, &str, 8) || !str) {
+            buf_pending(TT_PTRS + 8 * k, a, b, txt[k], g_tt_pend[k], TT_N); continue;
+        }
+        int mine = str == a || str == b;
+        if (obj != g_tt_objv[k]) { g_tt_objv[k] = obj; g_tt_last[k][0] = 0; lg("Radio song lines: %s text object %llx", k ? "artist" : "song", (unsigned long long)obj); }
+        char now[TT_N]; size_t l = strlen(g_tt_last[k]) + 1;
+        if (mine && (rc_rd(str, now, l) || memcmp(now, g_tt_last[k], l))) g_tt_last[k][0] = 1;   /* overwritten: write again */
+        if (mine && !strcmp(txt[k], g_tt_last[k])) { hook_ptr(TT_PTRS + 8 * k, str); continue; }
+        uint64_t buf = str == a ? b : a;
+        if (phys_rw(buf, txt[k], strlen(txt[k]) + 1, 1) || rc_wr(obj + 8, &buf, 8)) { lg("Radio song lines: write failed"); continue; }
+        if (mine) phys_rw(str, txt[k], strlen(txt[k]) + 1, 1);
+        hook_ptr(TT_PTRS + 8 * k, buf); snprintf(g_tt_pend[k], TT_N, "%s", txt[k]);
+        if (mine && g_tt_last[k][0] != 1) changed = 1;
+        snprintf(g_tt_last[k], TT_N, "%s", txt[k]);
+        if (k == 0) g_tt_ok = 1;
+    }
+    if (changed && g_tt_entry) {                   /* new text: a new text id, so an open wheel fetches it again */
+        uint32_t v = id == TT_ALT ? g_tt_base : TT_ALT;
+        if (rc_wr(g_tt_entry, &v, 4)) lg("Radio song lines: text id switch failed");
+    }
 }
 /* Station bitmap (own block RI_BM, ri.c v2): every station sound id marked here gets our music in the inject cave, besides
    RS.target. Used by the live label hop (the neighbour plays our song during the hop = no blip of its own music) and by

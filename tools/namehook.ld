@@ -1,4 +1,8 @@
 CAP_OBJ = 0xE805180;
 CAP_HITS = 0xE805188;
+TT_KEYS = 0xE805A00;
+TT_OBJS = 0xE805A10;
+TT_PTRS = 0xE805A20;
+LBL_PTR = 0xE805A30;
 NAME_RETURN = 0x1F6B348;
 SECTIONS { . = 0xE803400; .text : { *(.text) } /DISCARD/ : { *(.comment) *(.note*) } }

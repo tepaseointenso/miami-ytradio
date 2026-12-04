@@ -13,7 +13,7 @@
 
 **English** · [Español](README.es.md)
 
-<img src="docs/images/web-en.jpg" width="66%" alt="Settings page">&nbsp;<img src="docs/images/web-phone-en.jpg" width="23%" alt="Settings page on a phone">
+<img src="docs/images/wheel-en.jpg" width="90%" alt="The station on the radio wheel: playlist, song, artist, shuffle and L2 / R2">
 
 </div>
 
@@ -46,13 +46,13 @@ control it from a web page the PS5 serves, on your phone, your computer or the c
 
 | | |
 |---|---|
-| 📻 **A station of its own** | The last station on the wheel, with its own icon, named after the playlist that is playing. The wheel shows the song, the artist and an *L2 / R2* hint. |
+| 📻 **A station of its own** | The last station on the wheel, with its own icon, named after the playlist that is playing. Like the game's own stations, the wheel shows the song and the artist under the playlist name, plus the controls. |
 | 🔐 **Your YouTube account** | Sign in with a TV code, with no passwords or cookies. Your playlists, private ones and "Liked music" included, appear on the page. |
 | 🔎 **Song search** | Search for a song or an artist and tap it: it plays right away, then the radio carries on with your playlist. |
 | 🔗 **No account needed** | Paste a link to a public or unlisted playlist, or to a single song. |
-| 🎮 **Controller shortcuts** | With the wheel open on the station, **R2** skips to the next song and **L2** goes back. |
-| 🔀 **Shuffle** | One button on the page plays the playlist in random order, with no repeats. **R2** / **L2** follow that order too. |
-| 🏷️ **Live title** *(experimental, off)* | Optionally, the wheel's text updates without closing it. See [Live title](#live-title-experimental). |
+| 🎮 **Controller shortcuts** | With the wheel open on the station, **R2** skips to the next song, **L2** goes back and **□ Square** turns shuffle on or off. The text changes at once. |
+| 📻 **Radios in the game world** | The radios you find around the map play the station too, with the song and the controls. |
+| 🔀 **Shuffle** | Plays the playlist in random order, with no repeats. Turn it on from the page or with **□ Square** on the wheel. **R2** / **L2** follow that order too. |
 | 📱 **Home screen app** | A *Miami YTRadio* tile opens the console's browser with a QR code, so you can set it up from your phone in seconds. |
 | 🌐 **English and Spanish** | The page, notifications and wheel texts follow the console's language. |
 
@@ -135,25 +135,11 @@ Use any of these:
 Get in a vehicle, or put on your character's headphones, and open the radio wheel. **The station is the last one on the wheel.** From the settings page you
 can pause, skip, turn on shuffle, change the volume or pick a song from the queue at any time.
 
-With the wheel open on the station, **R2** / **L2** change the song. You can press them several times in a row:
-the music changes half a second after the last press. The song and artist on the wheel update the next time you
-open it, or at once with the live title on.
+With the wheel open on the station, **R2** / **L2** change the song and **□ Square** turns shuffle on or off. You can
+press R2 / L2 several times in a row: the wheel shows each song at once, and the music changes half a second after the
+last press. The same works on the radios you find in the game world.
 
-### Live title (experimental)
-
-Off by default. When it is on, the wheel's text changes to the new song on every R2 / L2 press, while the wheel is
-still open. To do it, the payload makes the game hop to the neighbouring station and back for an instant, which
-causes a very short cut in the music on each press. It usually works, but now and then
-the stations or their names can get mixed up, so use it at your own risk.
-
-To turn it on, create the file `/data/vi-ytm/radio/radio.txt` on the console (for example with an FTP client) with this
-line, then restart the game or send the payload again:
-
-```
-live_label=1
-```
-
-To turn it off again, change it to `live_label=0` or delete the file.
+<div align="center"><img src="docs/images/web-en.jpg" width="66%" alt="Settings page">&nbsp;<img src="docs/images/web-phone-en.jpg" width="23%" alt="Settings page on a phone"></div>
 
 ### Privacy
 
@@ -169,8 +155,7 @@ To turn it off again, change it to `live_label=0` or delete the file.
 | The station is not on the wheel | Check the game version (01.002.001). Get in a vehicle and open the wheel: the station is the **last** one. Send the payload again if needed. |
 | The settings page doesn't open | Use the exact address from the notification, and make sure the phone or computer is on the same network as the PS5. |
 | "Could not play the song" | Try another song. If no song plays, YouTube may have changed something on their side. |
-| The wheel shows the previous song | That is expected: the text updates the next time you open the wheel. You can try the experimental [live title](#live-title-experimental). |
-| Stations or names get mixed up | Turn off the live title (`live_label=0`) and restart the game. |
+| Stations or names get mixed up | If you turned on the old live title (`live_label=1` in `/data/vi-ytm/radio/radio.txt`), set it to `live_label=0` and restart the game. It is no longer needed. |
 
 Logs are in `/data/vi-ytm/payload.log` (game integration) and `/data/vi-ytm/radio.log` (YouTube and playback).
 
@@ -183,8 +168,6 @@ Logs are in `/data/vi-ytm/payload.log` (game integration) and `/data/vi-ytm/radi
 - YouTube Music artist mixes can't be loaded.
 - Live streams and videos longer than 20 minutes are left out of search results.
 - After restarting the payload, the current song is kept, but it starts from the beginning.
-- With the live title on, the music cuts out very briefly on each R2 / L2 press while the wheel refreshes, and
-  stations can occasionally get mixed up.
 
 ## Building from source
 

@@ -13,7 +13,7 @@
 
 [English](README.md) · **Español**
 
-<img src="docs/images/web-es.jpg" width="66%" alt="Página de configuración">&nbsp;<img src="docs/images/web-phone-es.jpg" width="23%" alt="Página de configuración en el móvil">
+<img src="docs/images/wheel-es.jpg" width="90%" alt="La emisora en la rueda de radio: playlist, tema, artista, aleatorio y L2 / R2">
 
 </div>
 
@@ -47,13 +47,13 @@ navegador de la consola.
 
 | | |
 |---|---|
-| 📻 **Emisora propia** | La última de la rueda, con su icono y con el nombre de la playlist que suena. En la rueda se ven el tema, el artista y la pista *L2 / R2*. |
+| 📻 **Emisora propia** | La última de la rueda, con su icono y con el nombre de la playlist que suena. Como las emisoras del juego, la rueda muestra el tema y el artista bajo el nombre de la playlist, y los controles. |
 | 🔐 **Tu cuenta de YouTube** | Inicio de sesión con código de TV, sin contraseñas ni cookies. Tus playlists, también las privadas y «Música que me gusta», aparecen en la página. |
 | 🔎 **Búsqueda de canciones** | Busca una canción o un artista y tócala: suena al momento y después la radio sigue con tu playlist. |
 | 🔗 **Sin cuenta también** | Pega el enlace de una playlist pública u oculta, o de una canción suelta. |
-| 🎮 **Atajos del mando** | Con la rueda abierta sobre la emisora, **R2** pasa a la siguiente y **L2** vuelve a la anterior. |
-| 🔀 **Aleatorio** | Un botón en la página reproduce la playlist en orden aleatorio, sin repetir canciones. **R2** / **L2** siguen ese orden también. |
-| 🏷️ **Título en vivo** *(experimental, apagado)* | Si lo activas, el texto de la rueda se actualiza sin cerrarla. Ver [Título en vivo](#título-en-vivo-experimental). |
+| 🎮 **Atajos del mando** | Con la rueda abierta sobre la emisora, **R2** pasa a la siguiente, **L2** vuelve a la anterior y **□ Cuadrado** activa o desactiva el aleatorio. El texto cambia al momento. |
+| 📻 **Radios del juego** | Las radios que encuentras por el mapa también ponen la emisora, con el tema y los controles. |
+| 🔀 **Aleatorio** | Reproduce la playlist en orden aleatorio, sin repetir canciones. Actívalo desde la página o con **□ Cuadrado** en la rueda. **R2** / **L2** siguen ese orden también. |
 | 📱 **App en la pantalla de inicio** | El icono *Miami YTRadio* abre el navegador de la consola con un código QR, para configurarla desde el móvil en segundos. |
 | 🌐 **Español e inglés** | La página, las notificaciones y los textos de la rueda siguen el idioma de la consola. |
 
@@ -136,25 +136,11 @@ Tienes tres formas:
 Sube a un vehículo, o ponle los audífonos a tu personaje, y abre la rueda de radio. **La emisora es la última de la rueda.** Desde la página puedes pausar,
 cambiar de canción, activar el aleatorio, ajustar el volumen o elegir un tema de la cola cuando quieras.
 
-Con la rueda abierta sobre la emisora, **R2** / **L2** cambian de canción. Puedes pulsarlos varias veces seguidas:
-la música cambia medio segundo después de la última pulsación. El tema y el artista de la rueda se actualizan la
-próxima vez que la abras, o al momento con el título en vivo activado.
+Con la rueda abierta sobre la emisora, **R2** / **L2** cambian de canción y **□ Cuadrado** activa o desactiva el
+aleatorio. Puedes pulsar R2 / L2 varias veces seguidas: la rueda muestra cada canción al momento y la música cambia
+medio segundo después de la última pulsación. Lo mismo funciona en las radios que encuentras por el mapa.
 
-### Título en vivo (experimental)
-
-Viene apagado. Si lo activas, el texto de la rueda cambia a la canción nueva en cada pulsación de R2 / L2, sin
-cerrarla. Para eso, el payload hace que el juego salte un instante a la emisora vecina y vuelva, lo que provoca un
-cortecito muy breve en la música en cada pulsación. Suele funcionar, pero a veces las emisoras o sus nombres
-pueden desordenarse, así que úsalo bajo tu responsabilidad.
-
-Para activarlo, crea en la consola el archivo `/data/vi-ytm/radio/radio.txt` (por ejemplo con un cliente FTP) con esta
-línea, y reinicia el juego o vuelve a enviar el payload:
-
-```
-live_label=1
-```
-
-Para apagarlo, cámbialo a `live_label=0` o borra el archivo.
+<div align="center"><img src="docs/images/web-es.jpg" width="66%" alt="Página de configuración">&nbsp;<img src="docs/images/web-phone-es.jpg" width="23%" alt="Página de configuración en el móvil"></div>
 
 ### Privacidad
 
@@ -170,8 +156,7 @@ Para apagarlo, cámbialo a `live_label=0` o borra el archivo.
 | La emisora no aparece en la rueda | Comprueba la versión del juego (01.002.001). Sube a un vehículo y abre la rueda: la emisora es la **última**. Si hace falta, vuelve a enviar el payload. |
 | La página no abre | Usa la dirección exacta de la notificación y comprueba que el móvil o el ordenador están en la misma red que la PS5. |
 | «No se pudo reproducir la canción» | Prueba con otra canción. Si no suena ninguna, puede que YouTube haya cambiado algo por su parte. |
-| La rueda muestra la canción anterior | Es normal: el texto se actualiza la próxima vez que abras la rueda. Puedes probar el [título en vivo](#título-en-vivo-experimental) experimental. |
-| Se desordenan las emisoras o los nombres | Apaga el título en vivo (`live_label=0`) y reinicia el juego. |
+| Se desordenan las emisoras o los nombres | Si activaste el antiguo título en vivo (`live_label=1` en `/data/vi-ytm/radio/radio.txt`), cámbialo a `live_label=0` y reinicia el juego. Ya no hace falta. |
 
 Los registros están en `/data/vi-ytm/payload.log` (integración con el juego) y `/data/vi-ytm/radio.log` (YouTube y
 reproducción).
@@ -186,8 +171,6 @@ reproducción).
 - Los mixes de artista de YouTube Music no se pueden cargar.
 - Los directos y los vídeos de más de 20 minutos no salen en la búsqueda.
 - Al reiniciar el payload se conserva la canción, pero empieza desde el principio.
-- Con el título en vivo activado, la música se corta un instante en cada pulsación de R2 / L2 mientras se refresca
-  la rueda, y a veces las emisoras pueden desordenarse.
 
 ## Compilar desde el código
 

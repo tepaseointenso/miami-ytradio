@@ -41,12 +41,30 @@ Notas internas para quien quiera entender, compilar o adaptar el payload. El uso
   - un bloque de memoria propio en el juego (`0xE800000`, 256 KB), creado desde el hilo del mando cuando el juego ya
     ha terminado de arrancar;
   - desbloqueo de la emisora oculta `0xFD094486` en la rueda;
-  - la cueva `ri.c` en el reproductor de ondas del juego, que lee nuestro buffer circular (65536 frames);
+  - la cueva `ri.c` en el reproductor de ondas del juego, que lee nuestro buffer circular (65536 frames). Desde 1.0.4
+    el buffer se pide con 4 KB más (`ri_cave.h`): una zona de guarda que el payload rellena y comprueba cada segundo;
+  - escrituras en el juego (`game_wr` en `vipatch.c`): por las tablas de páginas (`phys_rw`, exactamente los bytes
+    pedidos) y `kernel_proc_copyin` solo para páginas que el juego aún no ha tocado. `kernel_proc_copyin` escribía más
+    allá de la longitud dada al llegar al final del buffer y corrompía el bloque de heap siguiente (los cierres del
+    juego al cambiar de canción);
   - nombre: hook en la búsqueda de textos (`0x1F6B340` → `0xE803400`) que captura el objeto de texto real de la
-    emisora. Su texto se redirige a «nombre~n~tema~n~artista~n~L2 Cambiar canción R2»;
+    emisora (clave `0xFD094486`) y le pone nuestro texto en el mismo momento (`LBL_PTR`, `0xE805A30`), así nunca se ve
+    el nombre de la emisora oculta;
+  - tema y artista (1.0.4): la rueda dibuja la canción de cada emisora con los textos «<id>S» y «<id>A» (claves joaat
+    en minúsculas), con `<id>` el id de texto de la pista actual de la emisora (lista `{u32 ms, u32 id}` en pista
+    `+0xC0`). El payload escribe las claves de la pista de nuestra emisora (`TT_KEYS`, `0xE805A00`), el hook captura
+    esos objetos (`TT_OBJS`) y les pone nuestros textos (`TT_PTRS`, búferes en `0xE805A40`). La rueda solo vuelve a
+    pedir un texto si cambia el id, así que en cada cambio de texto el payload alterna el id de la pista entre el real
+    y `987654`, cuyas claves el hook responde con los mismos objetos. La línea del artista lleva además el aleatorio
+    (`~INPUT_SCRIPT_RLEFT~`, Cuadrado) y `~INPUT_SCRIPT_LT~ Anterior | Siguiente ~INPUT_SCRIPT_RT~`;
+  - radios del juego (las del mapa): con su vista abierta el tiempo se frena como con la rueda, pero el objeto de radio
+    del jugador está apagado (`+0xF68`, `+0xF90`, `+0x1008` a 0). Se detecta por el contador de la cueva (`RI_ST+0x34`)
+    que avanza mientras suena nuestra emisora;
+  - mando: con la rueda (o una radio del juego) sobre la emisora, R2 `0x2` / L2 `0x1` cambian de canción y Cuadrado
+    `0x80` el aleatorio (palabra de botones en `0xE063660`);
   - icono: textura de 128×128 creada por un hilo dentro del juego (`assets/ytmusic-icon.rgba`, de
     `tools/make_icon.py`);
-  - título en vivo (*live label*, apagado por defecto; `live_label=1` en `radio.txt` lo activa): con la rueda abierta, dos eventos de selección en la cola de eventos del juego
+  - título en vivo (*live label*, apagado por defecto, ya casi innecesario desde 1.0.4: solo actúa si cambia el nombre de la playlist; `live_label=1` en `radio.txt` lo activa): con la rueda abierta, dos eventos de selección en la cola de eventos del juego
     (emisora vecina y vuelta) para que la rueda reconstruya la etiqueta. Durante el salto la vecina reproduce nuestra
     canción y oculta su texto. Frenos:
     - espera a 0,8 s sin cambios de texto;

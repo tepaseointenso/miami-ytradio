@@ -6,19 +6,34 @@
 #include <pthread.h>
 #include "radio_game.h"
 #include "namehook.h"
+void radio_shuffle_shown(int on){g_tt_shuffle=on?1:0;}   /* the wheel line under the artist (ri_tt) */
 static pthread_mutex_t radio_mutex=PTHREAD_MUTEX_INITIALIZER;
 static int radio_attached;
 static int name_ready;
 struct stream_ring {uint64_t mallocfn,ring;uint32_t w,r,target,clock;float gain;uint32_t have,lock,magic;uint32_t calls,hits,under,allocs,flushreq,flushseen,frames,lastch;};
 static int ring_read(struct stream_ring *s){return radio_attached&&g_pid>0&&!kernel_proc_copyout(g_pid,(intptr_t)(g_base+RI_ST),s,sizeof *s)&&s->magic==RI_MAGIC&&s->ring;}
 /* The ring is game heap from malloc: pages the game has not touched yet have no physical page, so phys_rw (page-table
-   walk) fails there. proc copyin faults them in like the upstream player does; phys_rw is only the fallback. */
+   walk) fails there: game_wr (vipatch.c) writes through the page tables and falls back to proc copyin for those. */
 static int ring_write(uint64_t va,const void *src,size_t n){
 #ifdef WTRACK
  wtrack(va,n);
 #endif
- if(!kernel_proc_copyin(g_pid,(void*)src,(intptr_t)va,n))return 0;
- return phys_rw(va,(void*)src,n,1);
+ return game_wr(va,src,n);
+}
+/* Guard after the ring (ri_cave.h allocates 4 KB more than the cave uses): filled with 0xA5 once per ring, checked every
+   second. Something writing past the ring's end lands here instead of the game's heap; the log says when and what. */
+#define RING_END 0x40C00u
+#define GUARD_N  0x1000u
+static uint64_t guard_ring;static int guard_hits;
+static void ring_guard(void){
+ struct stream_ring s;static uint8_t pat[GUARD_N],now[GUARD_N];if(!pat[0])memset(pat,0xA5,sizeof pat);
+ if(!ring_read(&s))return;
+ if(s.ring!=guard_ring){if(!game_wr(s.ring+RING_END,pat,GUARD_N)){guard_ring=s.ring;lg("radio ring guard: ring %llx, guard %llx..%llx filled",(unsigned long long)s.ring,(unsigned long long)(s.ring+RING_END),(unsigned long long)(s.ring+RING_END+GUARD_N));}return;}
+ if(kernel_proc_copyout(g_pid,(intptr_t)(s.ring+RING_END),now,GUARD_N)||!memcmp(now,pat,GUARD_N))return;
+ size_t a=0,b=GUARD_N;while(a<GUARD_N&&now[a]==0xA5)a++;while(b>a&&now[b-1]==0xA5)b--;
+ if(guard_hits++<20){char hx[3*32+1]={0};for(size_t i=0;i<32&&a+i<b;i++)sprintf(hx+3*i,"%02x ",now[a+i]);
+  lg("radio ring guard: written past the ring: +%zx..+%zx after its end (w %u r %u flush %u/%u): %s",a,b,s.w,s.r,s.flushreq,s.flushseen,hx);}
+ game_wr(s.ring+RING_END,pat,GUARD_N);
 }
 static int ring_fail_logged;
 static int64_t title_t;static size_t title_frames;static char title_last[192];   /* when the song title last changed; frames pushed since */
@@ -37,8 +52,11 @@ int radio_pcm_push(const int16_t *pcm,size_t frames){
  }
  pthread_mutex_unlock(&radio_mutex);return n;
 }
-void radio_pcm_flush(void){pthread_mutex_lock(&radio_mutex);struct stream_ring s;if(ring_read(&s)){uint32_t req=s.flushreq+1;kernel_proc_copyin(g_pid,&req,(intptr_t)(g_base+RI_ST+0x40),4);}pthread_mutex_unlock(&radio_mutex);}
-void radio_volume(int v){if(v<0)v=0;if(v>200)v=200;float gain=(float)v/100/32768;pthread_mutex_lock(&radio_mutex);if(radio_attached)kernel_proc_copyin(g_pid,&gain,(intptr_t)(g_base+RI_ST+0x20),4);pthread_mutex_unlock(&radio_mutex);}
+/* Before the process ends (a newer instance asked it to quit): wait until no game read or write is in progress and keep
+   the lock, so _exit never cuts a kernel copy into the game in half (two kernel panics after a live replace). */
+void radio_game_quiesce(void){pthread_mutex_lock(&radio_mutex);}
+void radio_pcm_flush(void){pthread_mutex_lock(&radio_mutex);struct stream_ring s;if(ring_read(&s)){uint32_t req=s.flushreq+1;game_wr(g_base+RI_ST+0x40,&req,4);}pthread_mutex_unlock(&radio_mutex);}
+void radio_volume(int v){if(v<0)v=0;if(v>200)v=200;float gain=(float)v/100/32768;pthread_mutex_lock(&radio_mutex);if(radio_attached)game_wr(g_base+RI_ST+0x20,&gain,4);pthread_mutex_unlock(&radio_mutex);}
 static char radio_station[160];
 void radio_notify(const char *text){notify_t n;memset(&n,0,sizeof n);snprintf(n.msg,sizeof n.msg,"%s",text?text:"");lg("NOTE %s",n.msg);sceKernelSendNotificationRequest(0,&n,sizeof n,0);}
 void radio_station_name(const char *name){pthread_mutex_lock(&radio_mutex);snprintf(radio_station,sizeof radio_station,"%s",name?name:"");if(radio_attached)phys_rw(g_base+RI_STN,radio_station,strlen(radio_station)+1,1);pthread_mutex_unlock(&radio_mutex);}
@@ -66,9 +84,17 @@ static int name_install(void){
  if(memcmp(cur,orig,8)&&memcmp(cur,jmp,8)&&memcmp(cur,old_jmp,8)){lg("radio name: lookup occupied by another patch; left alone");return 0;}
  uint8_t have[sizeof NAME_CODE];if(phys_rw(cave,have,sizeof have,0)){lg("radio name: cave unreadable");return 0;}
  if(memcmp(have,NAME_CODE,sizeof have)){
-  if(!memcmp(cur,jmp,8)){lg("radio name: site jumps to a cave with other code: left alone");return 0;}
+  if(!memcmp(cur,jmp,8)){
+   /* an older hook of ours in our own block (a newer payload sent with the game running): the site goes back to the
+      game's code first, so no thread is inside the cave while it is rewritten */
+   if(phys_rw(site,(void*)orig,8,1)){lg("radio name: site write failed");return 0;}
+   usleep(200000);
+   if(phys_rw(cave,(void*)NAME_CODE,sizeof NAME_CODE,1)){lg("radio name: cave write failed");return 0;}
+   memcpy(cur,orig,8);lg("radio name: older hook in the game: replaced");
+  }else{
   for(size_t i=0;i<sizeof have;i++)if(have[i]){lg("radio name: cave %x not free: left alone",NAME_CAVE);return 0;}
   if(phys_rw(cave,(void*)NAME_CODE,sizeof NAME_CODE,1)){lg("radio name: cave write failed");return 0;}
+  }
  }
  if(memcmp(cur,jmp,8)){static const uint8_t z[0x10];phys_rw(g_base+CAP_RES,(void*)z,sizeof z,1);if(phys_rw(site,jmp,8,1)){lg("radio name: site write failed");return 0;}}
  g_rc_cap=2;lg("radio name: real text object capture on (site %x -> %x)%s",NAME_SITE,NAME_CAVE,memcmp(cur,old_jmp,8)?"":", old fake-object hook replaced");return 1;
@@ -94,7 +120,7 @@ void *radio_game_run(void *unused){
  for(unsigned i=0;i<sizeof GROUPS/sizeof GROUPS[0];i++)g_on[i]=!strcmp(GROUPS[i].name,"Custom radio");
  for(;;){pid_t pid=find_game();if(pid<=0){usleep(500000);continue;}
   pthread_mutex_lock(&radio_mutex);g_pid=pid;g_base=eboot_base(pid);g_cr3=proc_cr3(pid);g_game=1;radio_attached=0;
-  g_rc_state=0;g_rc_stable=0;g_rc_obj=0;g_rc_play=0;g_rc_cap=0;g_ri=0;g_ri_st=0;g_ri_target=0xffff;g_ri_blank=0;g_lbl_obj=0;g_lbl_orig=0;g_lbl_last[0]=0;g_lbl_pre=0;g_lbl_on=0;g_ic=0;g_ic_tex=0;g_ic_slot=0;g_rbm_dirty=1;memset(g_rbm,0,sizeof g_rbm);lv_reset();g_own_pending=0;
+  g_rc_state=0;g_rc_stable=0;g_rc_obj=0;g_rc_play=0;g_rc_cap=0;g_ri=0;g_ri_st=0;g_ri_target=0xffff;g_ri_blank=0;g_lbl_obj=0;g_lbl_orig=0;g_lbl_last[0]=0;g_lbl_pre=0;g_lbl_on=0;g_tt_ok=0;memset(g_tt_keys,0,sizeof g_tt_keys);g_tt_objv[0]=g_tt_objv[1]=0;g_tt_entry=0;g_tt_base=0;guard_ring=0;guard_hits=0;g_lbl_pend[0]=0;g_tt_pend[0][0]=g_tt_pend[1][0]=0;g_ic=0;g_ic_tex=0;g_ic_slot=0;g_rbm_dirty=1;memset(g_rbm,0,sizeof g_rbm);lv_reset();g_own_pending=0;
   int supported=g_base==0x400000&&g_cr3;int ready=0;
   if(!supported)lg("radio-only attach pid %d base %llx: not the supported game build, radio off",pid,(unsigned long long)g_base);
   pthread_mutex_unlock(&radio_mutex);
@@ -124,7 +150,7 @@ void *radio_game_run(void *unused){
    pthread_mutex_unlock(&radio_mutex);
   }
   int64_t slow=0,fast=0,icon_t=0;
-  while(find_game()==pid){pthread_mutex_lock(&radio_mutex);if(ready){int64_t t=now_ms();if(t>=slow){slow=t+1000;rc_tick();}if(t>=fast){fast=t+250;rc_fast();}rc_pad();if(name_ready&&g_rc_state==2&&g_ri==1){name_prefill();ri_label();lv_tick();if(t>=icon_t){icon_t=t+250;ri_icon();}ic_follow();}}pthread_mutex_unlock(&radio_mutex);usleep(50000);}
+  while(find_game()==pid){pthread_mutex_lock(&radio_mutex);if(ready){int64_t t=now_ms();if(t>=slow){slow=t+1000;rc_tick();ring_guard();}if(t>=fast){fast=t+250;rc_fast();}rc_pad();if(name_ready&&g_rc_state==2&&g_ri==1){name_prefill();ri_label();ri_tt();lv_tick();if(t>=icon_t){icon_t=t+250;ri_icon();}ic_follow();}}pthread_mutex_unlock(&radio_mutex);usleep(50000);}
   pthread_mutex_lock(&radio_mutex);radio_attached=0;g_game=0;g_pid=-1;g_own=0;pthread_mutex_unlock(&radio_mutex);
  }
  return NULL;

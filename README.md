@@ -66,10 +66,23 @@ better sound quality.
 
 | | |
 |---|---|
-| **Console** | A jailbroken PS5 with an ELF payload loader on port **9021** (for example elfldr) and **kstuff** loaded. Tested on firmware **10.01**, **13.40** and **13.60**; any other firmware with a working jailbreak and kstuff should work too. ShadowMount or KrakenMount is **not** needed by the payload (only to start the game, if your copy runs from a mounted image). |
+| **Console** | A jailbroken PS5 with an ELF payload loader on port **9021** (for example elfldr) and **kstuff** loaded. It should work on most firmwares: see [Firmware](#firmware) below. ShadowMount or KrakenMount is **not** needed by the payload (only to start the game, if your copy runs from a mounted image). |
 | **Game** | **Miami Simulator, `PPSA38500`, version 01.002.001.** Other versions are not supported: the payload detects them and does nothing. |
 | **Network** | Internet access on the PS5. Your phone or computer must be on the **same network** as the console to open the settings page. |
 | **YouTube account** | **Not needed.** Without one you can use search, public or unlisted playlists, and song links. With one you also get your own playlists. |
+
+### Firmware
+
+Miami YTRadio should work on the vast majority of firmwares, on PS5 and PS5 Pro, as long as there is a working
+jailbreak with kstuff. These are confirmed to work:
+
+| Firmware | Status | Notes |
+|---|---|---|
+| **10.01** | ✅ Confirmed | |
+| **13.20** | ✅ Confirmed | PS5 Pro, kstuff-ng v1.02 |
+| **13.40** | ✅ Confirmed | |
+| **13.60** | ✅ Confirmed | |
+| Others | Should work | With a working jailbreak and kstuff. If you try it, tell us in an issue. |
 
 > [!NOTE]
 > Miami YTRadio works on its own. If you also use another radio mod or patch that adds a custom station, turn that

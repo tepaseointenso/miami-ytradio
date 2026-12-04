@@ -61,7 +61,7 @@ control it from a web page the PS5 serves, on your phone, your computer or the c
 
 | | |
 |---|---|
-| **Console** | A jailbroken PS5 with an ELF payload loader on port **9021** (for example elfldr) and **kstuff** loaded. Tested on firmware **10.01**; newer firmware is untested. ShadowMount or KrakenMount is **not** needed by the payload (only to start the game, if your copy runs from a mounted image). |
+| **Console** | A jailbroken PS5 with an ELF payload loader on port **9021** (for example elfldr) and **kstuff** loaded. Tested on firmware **10.01**, **13.40** and **13.60**; any other firmware with a working jailbreak and kstuff should work too. ShadowMount or KrakenMount is **not** needed by the payload (only to start the game, if your copy runs from a mounted image). |
 | **Game** | **Miami Simulator, `PPSA38500`, version 01.002.001.** Other versions are not supported: the payload detects them and does nothing. |
 | **Network** | Internet access on the PS5. Your phone or computer must be on the **same network** as the console to open the settings page. |
 | **YouTube account** | Optional. Without one you can still use search, public or unlisted playlists, and song links. |

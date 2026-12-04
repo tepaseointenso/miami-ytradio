@@ -62,7 +62,7 @@ navegador de la consola.
 
 | | |
 |---|---|
-| **Consola** | PS5 con jailbreak, un cargador de payloads ELF en el puerto **9021** (por ejemplo elfldr) y **kstuff** cargado. Probado en firmware **10.01**; firmwares más nuevos sin probar. El payload **no** necesita ShadowMount ni KrakenMount (solo para abrir el juego, si tu copia se ejecuta desde una imagen montada). |
+| **Consola** | PS5 con jailbreak, un cargador de payloads ELF en el puerto **9021** (por ejemplo elfldr) y **kstuff** cargado. Probado en firmware **10.01**, **13.40** y **13.60**; cualquier otro firmware con un jailbreak que funcione y kstuff debería funcionar también. El payload **no** necesita ShadowMount ni KrakenMount (solo para abrir el juego, si tu copia se ejecuta desde una imagen montada). |
 | **Juego** | **Miami Simulator, `PPSA38500`, versión 01.002.001.** Otras versiones no son compatibles: el payload las detecta y no hace nada. |
 | **Red** | La PS5 con Internet. El móvil o el ordenador tienen que estar en la **misma red** que la consola para abrir la página. |
 | **Cuenta de YouTube** | Opcional. Sin cuenta funcionan la búsqueda, las playlists públicas u ocultas y los enlaces de canciones. |

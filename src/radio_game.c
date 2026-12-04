@@ -14,6 +14,9 @@ static int ring_read(struct stream_ring *s){return radio_attached&&g_pid>0&&!ker
 /* The ring is game heap from malloc: pages the game has not touched yet have no physical page, so phys_rw (page-table
    walk) fails there. proc copyin faults them in like the upstream player does; phys_rw is only the fallback. */
 static int ring_write(uint64_t va,const void *src,size_t n){
+#ifdef WTRACK
+ wtrack(va,n);
+#endif
  if(!kernel_proc_copyin(g_pid,(void*)src,(intptr_t)va,n))return 0;
  return phys_rw(va,(void*)src,n,1);
 }

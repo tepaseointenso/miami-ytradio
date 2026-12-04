@@ -24,6 +24,7 @@
 - [Qué es](#qué-es)
 - [Funciones](#funciones)
 - [Requisitos](#requisitos)
+- [Compatibilidad con los parches de VI-Patch](#compatibilidad-con-los-parches-de-vi-patch)
 - [Instalación](#instalación)
 - [Cómo se usa](#cómo-se-usa)
 - [Solución de problemas](#solución-de-problemas)
@@ -70,11 +71,20 @@ navegador de la consola.
 > Miami YTRadio funciona por sí solo. Si usas otro mod o parche de radio que añada una emisora personalizada,
 > desactiva esa emisora: los dos usan la misma emisora oculta del juego.
 
-> [!WARNING]
-> **Incompatibilidad conocida: el parche «First person» del Patch Manager (PS Patch System).** Con él activado, el
-> juego se cierra mientras carga (el fallo ocurre dentro del código de ese parche). Desactívalo. «No clothing» está probado y
-> funciona junto con Miami YTRadio; los demás parches no se han probado. Deja también desactivado el parche
-> **«Custom radio»**: Miami YTRadio usa esa misma emisora oculta y los dos chocan.
+## Compatibilidad con los parches de VI-Patch
+
+Probado con los parches de VI-Patch del Patch Manager (PS Patch System) para la versión 01.002.001, con Miami YTRadio
+v1.0.3 o posterior:
+
+| Parche | Estado | Notas |
+|---|---|---|
+| **No clothing** | ✅ Funciona | La emisora suena en vehículos. A pie con los audífonos puestos **no** suena. |
+| **Gyro aim** | ✅ Funciona | Los dos funcionan a la vez. Necesita Miami YTRadio v1.0.3 o posterior: con versiones anteriores la emisora no aparece con este parche activado. |
+| **First person** | ❌ Cierra el juego | El juego se cierra mientras carga **incluso sin Miami YTRadio** (probado): el problema es del propio parche, dentro de su código. Desactívalo. |
+| **Custom radio** (payload de VI-Patch) | ❌ No combinar | Miami YTRadio usa esa misma emisora oculta y los dos chocan. |
+| Todos los demás | ❔ Sin probar | Ninguno escribe en las partes del juego que modifica Miami YTRadio, así que no se esperan conflictos. Todavía no se han probado en el juego. |
+
+¿Probaste otro parche? Abre un issue contando cómo te fue y se añadirá a esta tabla.
 
 ## Instalación
 

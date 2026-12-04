@@ -24,6 +24,7 @@
 - [What it is](#what-it-is)
 - [Features](#features)
 - [Requirements](#requirements)
+- [Compatibility with VI-Patch patches](#compatibility-with-vi-patch-patches)
 - [Installation](#installation)
 - [How to use it](#how-to-use-it)
 - [Troubleshooting](#troubleshooting)
@@ -69,11 +70,20 @@ control it from a web page the PS5 serves, on your phone, your computer or the c
 > Miami YTRadio works on its own. If you also use another radio mod or patch that adds a custom station, turn that
 > station off: both use the same hidden station of the game.
 
-> [!WARNING]
-> **Known incompatibility: the "First person" patch in Patch Manager (PS Patch System).** With it enabled, the game
-> crashes while loading (the crash is inside that patch's own code). Turn it off. "No clothing" was tested and works
-> together with Miami YTRadio; the other patches have not been tested. Also leave the **"Custom radio"** patch off:
-> Miami YTRadio uses that same hidden station and the two clash.
+## Compatibility with VI-Patch patches
+
+Tested with the VI-Patch patches in Patch Manager (PS Patch System) for version 01.002.001, with Miami YTRadio
+v1.0.3 or later:
+
+| Patch | Status | Notes |
+|---|---|---|
+| **No clothing** | ✅ Works | The station plays in vehicles. On foot with the headphones on it does **not** play. |
+| **Gyro aim** | ✅ Works | Both work at the same time. Needs Miami YTRadio v1.0.3 or later: older versions don't show the station with this patch on. |
+| **First person** | ❌ Crashes the game | The game crashes while loading **even without Miami YTRadio** (tested): the problem is in that patch itself, inside its own code. Turn it off. |
+| **Custom radio** (VI-Patch payload) | ❌ Don't combine | Miami YTRadio uses that same hidden station, so the two clash. |
+| All the others | ❔ Not tested | None of them writes to the parts of the game Miami YTRadio changes, so no conflict is expected. They haven't been tried in game yet. |
+
+Tried another patch? Open an issue and say how it went, and it will be added to this table.
 
 ## Installation
 

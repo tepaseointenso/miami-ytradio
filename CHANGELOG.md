@@ -15,6 +15,8 @@
 - Sending a newer version while the game is running now also replaces the code injected into the game safely.
 
 ### Fixed
+- The **Copy** button for the YouTube sign-in code now works when the page is opened by the console's address
+  (plain http). If the browser still refuses, the code is selected so you can copy it by hand.
 - The game could crash when changing songs with R2 / L2 on the open wheel, especially with the character's
   headphones on.
 

@@ -125,7 +125,7 @@ let shuffle=false;$('bShuffle').onclick=()=>{let on=!shuffle;post('/api/action',
 $('volume').oninput=e=>$('volumeText').textContent=e.target.value+'%';
 $('volume').onchange=e=>post('/api/action',{action:'volume',value:+e.target.value}).catch(fail);
 $('login').onclick=()=>post('/api/account/login').catch(fail);
-$('copy').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText($('code').textContent).then(()=>{$('copy').textContent=t('copied');setTimeout(()=>$('copy').textContent=t('copy'),1500);});};
+$('copy').onclick=()=>{const c=$('code').textContent,ok=()=>{$('copy').textContent=t('copied');setTimeout(()=>$('copy').textContent=t('copy'),1500);},sel=()=>{const r=document.createRange();r.selectNodeContents($('code'));const w=getSelection();w.removeAllRanges();w.addRange(r);},old=()=>{const a=document.createElement('textarea');a.value=c;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(a);a.select();a.setSelectionRange(0,c.length);let r=false;try{r=document.execCommand('copy');}catch(e){}a.remove();r?ok():sel();};navigator.clipboard&&isSecureContext?navigator.clipboard.writeText(c).then(ok,old):old();};
 $('cancel').onclick=$('logout').onclick=e=>{if(e.currentTarget.id==='logout'&&!confirm(t('confirmOut')))return;post('/api/account/logout').then(()=>{$('playlists').replaceChildren();loaded=false;}).catch(fail);};
 let loaded=false,current='';
 async function playlists(){let box=$('playlists');box.textContent=t('loadingPl');try{let r=await(await fetch('/api/account/playlists',{cache:'no-store'})).json();box.replaceChildren();if(r.error)$('accError').textContent=r.error;

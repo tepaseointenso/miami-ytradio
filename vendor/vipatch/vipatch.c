@@ -320,18 +320,23 @@ static int64_t now_ms(void) {
    A payload sent again while the game runs finds the block and keeps it. */
 #define OWN_RVA   0xE800000u
 #define OWN_SZ    0x40000u
-#define OL_CAVE   0x8F69380u                  /* asm/ownload.asm (outside LPZ Framegen's 0x8F6A600..0x8F6BD31) */
+#include "ownload_layout.h"
+#define OL_CAVE   OL_TEMPLATE_RVA
+#ifdef MIAMI_RADIO_ONLY
+#define OL_RADIO_CAVE 0x8F69400u              /* exclusive with Unlock hidden settings */
+#endif
 #define OL_SITE   0x8412402u                  /* CPad::Update after scePadReadState (the Gyro aim site) */
 #define OL_S      0xE7C54E8u                  /* {u64 mmap, u32 req, u32 prot, u64 result} */
-static const char OL_HEX[] = "5051b801000000b903000000f00fb10d5cc185055958755b50515256574150415141524153554889e54883e4f0488d3d4c6c8905be000004008b1535c18505b9125000004983c8ff4531c9ff1517c1850548890520c18505c7050ec18505020000004889ec5d415b415a415941585f5e5a595883bbb005000000e90a904aff";
 static const uint8_t OL_ORIG[7] = { 0x83, 0xbb, 0xb0, 0x05, 0x00, 0x00, 0x00 };   /* cmp dword [rbx+0x5b0], 0 */
 static int g_own;                             /* 1 = the block is in this game process */
 static int g_own_pending;                     /* 1 = not made yet: own_tick waits for the game to finish starting */
+static uint32_t g_own_loader_rva;             /* excludes an overlapping icon candidate */
 /* one call fn(OWN, OWN_SZ, prot, flags, -1, 0) through the loader on the pad thread (fn = mmap, or the exec test);
    0 = the game ran it (*res = rax), -1 = not run */
 static int own_load(uint64_t base, uint64_t mm, uint32_t prot, uint64_t *res) {
     uint8_t cave[sizeof OL_HEX / 2], cur[sizeof cave], site[7];
-    int n = hexb(OL_HEX, cave, sizeof cave);
+    int n = (int)(strlen(OL_HEX) / 2);
+    uint32_t chain = 0, loader_rva = 0;
     if (phys_rw(base + OL_SITE, site, 7, 0)) return -1;
     if (memcmp(site, OL_ORIG, 7)) {
         /* vi-ytm 1.0.3: Gyro aim (Patch Manager) puts "jmp its cave; nop; nop" on this site, and its cave runs the
@@ -341,20 +346,44 @@ static int own_load(uint64_t base, uint64_t mm, uint32_t prot, uint64_t *res) {
         if (site[0] != 0xe9 || site[5] != 0x90 || site[6] != 0x90 || gt < 0x1000u || gt >= 0x8F6C000u) {
             lg("Own block: pad site %x is not original or a jump (another tool): no block", OL_SITE); return -1;
         }
-        int32_t r2 = (int32_t)(gt - (OL_CAVE + (uint32_t)n - 12 + 5));
-        uint8_t tail[12] = { 0xe9, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 }; memcpy(tail + 1, &r2, 4);
-        memcpy(cave + n - 12, tail, 12);
+        if (gt >= OL_CAVE && gt < OL_CAVE + (uint32_t)n) { lg("Own block: pad site points into our loader: no self-chain"); return -1; }
+#ifdef MIAMI_RADIO_ONLY
+        if (gt >= OL_RADIO_CAVE && gt < OL_RADIO_CAVE + (uint32_t)n) { lg("Own block: pad site points into fallback loader: no self-chain"); return -1; }
+#endif
+        chain = (uint32_t)gt;
         lg("Own block: pad site has a jump to %llx (Gyro aim): the loader chains to it", (unsigned long long)gt);
     }
-    if (phys_rw(base + OL_CAVE, cur, (size_t)n, 0)) return -1;
-    for (int i = 0; i < n; i++) if (cur[i] && cur[i] != cave[i]) { lg("Own block: loader cave %x not free", OL_CAVE); return -1; }
+    static const uint32_t slots[] = { OL_CAVE,
+#ifdef MIAMI_RADIO_ONLY
+        OL_RADIO_CAVE,
+#endif
+    };
+    for (unsigned k = 0; k < sizeof slots / sizeof slots[0]; k++) {
+        hexb(OL_HEX, cave, sizeof cave);
+        if (own_loader_relocate(cave, (size_t)n, slots[k]) ||
+            (chain && own_loader_chain(cave, (size_t)n, slots[k], chain))) return -1;
+        if (phys_rw(base + slots[k], cur, (size_t)n, 0)) continue;
+        if (own_loader_slot_ok(cur, cave, (size_t)n)) { loader_rva = slots[k]; break; }
+        lg("Own block: loader cave %x occupied; left untouched", slots[k]);
+    }
+    if (!loader_rva) { lg("Own block: no safe loader slot available"); return -1; }
+    if (memcmp(cur, cave, (size_t)n)) {
+        uint8_t state[24];
+        if (phys_rw(base + OL_S, state, sizeof state, 0)) return -1;
+        for (unsigned i = 0; i < sizeof state; i++) if (state[i]) {
+            lg("Own block: loader state %x is not empty; left untouched", OL_S); return -1;
+        }
+    }
+    lg("Own block: using loader cave %x%s", loader_rva, loader_rva == OL_CAVE ? "" : " (fallback; Unlock hidden settings must stay off)");
     struct { uint64_t fn; uint32_t req, prot; uint64_t res; } st = { mm, 0, prot, 0 };
     uint32_t req = 1;
-    uint8_t jmp[7] = { 0xe9, 0, 0, 0, 0, 0x90, 0x90 }; int32_t rel = (int32_t)(OL_CAVE - (OL_SITE + 5)); memcpy(jmp + 1, &rel, 4);
-    if (phys_rw(base + OL_CAVE, cave, (size_t)n, 1) || phys_rw(base + OL_S, &st, sizeof st, 1) ||
+    uint8_t jmp[7] = { 0xe9, 0, 0, 0, 0, 0x90, 0x90 }; int32_t rel = (int32_t)(loader_rva - (OL_SITE + 5)); memcpy(jmp + 1, &rel, 4);
+    if (phys_rw(base + loader_rva, cave, (size_t)n, 1) || phys_rw(base + loader_rva, cur, (size_t)n, 0) || memcmp(cave, cur, (size_t)n) ||
+        phys_rw(base + OL_S, &st, sizeof st, 1) ||
         phys_rw(base + OL_S + 8, &req, 4, 1) || phys_rw(base + OL_SITE, jmp, 7, 1)) {
         phys_rw(base + OL_SITE, site, 7, 1); lg("Own block: loader write failed"); return -1;
     }
+    g_own_loader_rva = loader_rva;
     int64_t t0 = now_ms();
     while (now_ms() - t0 < 5000 && !phys_rw(base + OL_S + 8, &req, 4, 0) && req != 2) usleep(10000);
     phys_rw(base + OL_SITE, site, 7, 1);           /* site back; let threads already inside get out */
@@ -2105,12 +2134,17 @@ static void lv_tick(void) {
       when it opens, so a 50 ms poll gave ours on some opens and The Vault's on others. */
 #include "ri_icon.h"
 #include "ri_iconhook.h"
+#include "radio_layout.h"
 /* vi-ytm 1.0.3: the hook moves. "No clothing" v2.2 (Patch Manager) has code at 0x8F69800..0x8F69B7D, so the hook goes
    to the first free slot of RI_IC_AT (all 312 B zero, with a zero margin). Checked against every patch of Patch
    Manager's PPSA38500.xml (console, 2026-12-04): 0x8F69410..0x8F69548 (after our loader cave, before No clothing's
    0x8F69580) and 0x8F6A980..0x8F6AAB8 (after Gyro aim's 0x8F6A934) are used by none; 0x8F69000..0x8F692E0 is game code. The blob is built for 0x8F69800: its 17 rel32 fields that point outside it (state block, game
    functions, names cave) are moved by the difference (RI_IC_REL, from llvm-objdump of ri_iconhook.h). */
-static const uint32_t RI_IC_AT[] = { 0x8F69410u, 0x8F6A980u, 0x8F69800u };
+static const uint32_t RI_IC_AT[] = { 0x8F69410u, 0x8F6A980u, 0x8F69800u,
+#ifdef MIAMI_RADIO_ONLY
+    RADIO_ICON_FALLBACK,                       /* exclusive with Mandy/Vicky character swaps */
+#endif
+};
 static const uint16_t RI_IC_REL[] = { 0x17, 0x27, 0x5a, 0x6a, 0x70, 0x86, 0x92, 0x99, 0xb1, 0xdb, 0xf1, 0x10b, 0x113, 0x11a, 0x11f, 0x126, 0x12e };
 static uint32_t g_ic_at = 0x8F69800u;           /* where this game's hook is */
 #define RI_ICONHOOK g_ic_at
@@ -2152,6 +2186,32 @@ static void ic_cave_at(uint32_t at, uint8_t *cave) {   /* the hook relocated to 
     for (size_t i = 0; i < sizeof RI_IC_REL / sizeof RI_IC_REL[0]; i++) {
         int32_t d; memcpy(&d, cave + RI_IC_REL[i], 4); d -= (int32_t)(at - RI_ICONHOOK_BUILT); memcpy(cave + RI_IC_REL[i], &d, 4);
     }
+}
+static int ic_slot_allowed(uint32_t at) {
+    return radio_icon_slot_allowed(at, RI_ICONHOOK_LEN, g_own_loader_rva, strlen(OL_HEX) / 2);
+}
+static int ic_prepare_hook(void) {
+    uint8_t cave[RI_ICONHOOK_LEN], cur[RI_ICONHOOK_LEN + 32];
+    /* Preserve upstream's two-pass selection: exact existing code before empty slots. */
+    for (size_t k = 0; k < sizeof RI_IC_AT / sizeof RI_IC_AT[0]; k++) {
+        if (!ic_slot_allowed(RI_IC_AT[k])) continue;
+        ic_cave_at(RI_IC_AT[k], cave);
+        if (phys_rw(g_base + RI_IC_AT[k] - 16, cur, sizeof cur, 0)) continue;
+        if (!memcmp(cur + 16, cave, sizeof cave)) { g_ic_at = RI_IC_AT[k]; return 0; }
+    }
+    for (size_t k = 0; k < sizeof RI_IC_AT / sizeof RI_IC_AT[0]; k++) {
+        if (!ic_slot_allowed(RI_IC_AT[k])) { lg("Radio icon: area %x overlaps LPZ or the active loader: skipped", RI_IC_AT[k]); continue; }
+        if (phys_rw(g_base + RI_IC_AT[k] - 16, cur, sizeof cur, 0)) continue;
+        size_t i = 0; while (i < sizeof cur && !cur[i]) i++;
+        if (i < sizeof cur) { lg("Radio icon: area 0x%x in use (another patch)", RI_IC_AT[k]); continue; }
+        ic_cave_at(RI_IC_AT[k], cave);
+        if (phys_rw(g_base + RI_IC_AT[k], cave, sizeof cave, 1) || phys_rw(g_base + RI_IC_AT[k], cur, sizeof cave, 0) || memcmp(cur, cave, sizeof cave)) {
+            lg("Radio icon: hook write failed at 0x%x", RI_IC_AT[k]); return -1;
+        }
+        g_ic_at = RI_IC_AT[k];
+        lg("Radio icon: using hook %x (LPZ range excluded)", g_ic_at); return 0;
+    }
+    lg("Radio icon: no free allowed area for the icon hook: The Vault icon stays"); return -1;
 }
 static void ic_site_back(void) {             /* text lookup site back to the names jump (only if it is ours) */
     uint8_t site[8];
@@ -2217,32 +2277,8 @@ static void ri_icon(void) {
         if (img && (done == 2 || req == 3)) { g_ic = 3; g_ic_t = now_ms(); g_ic_img = img; lg("Radio icon: texture still pending from an earlier payload"); return; }
         if (img && done == 1) { g_ic = 1; g_ic_t = now_ms(); lg("Radio icon: image %llx from an earlier payload in this game", (unsigned long long)img); }
         else {
-            uint8_t cave[RI_ICONHOOK_LEN], cur[RI_ICONHOOK_LEN + 32];
             g_ic = -1;
-            int found = 0;                             /* our hook already there (earlier payload), else a free slot */
-            for (size_t k = 0; k < sizeof RI_IC_AT / sizeof RI_IC_AT[0] && !found; k++) {
-                ic_cave_at(RI_IC_AT[k], cave);
-                if (phys_rw(g_base + RI_IC_AT[k] - 16, cur, sizeof cur, 0)) continue;
-                if (!memcmp(cur + 16, cave, sizeof cave)) { g_ic_at = RI_IC_AT[k]; found = 1; }
-            }
-            for (size_t k = 0; k < sizeof RI_IC_AT / sizeof RI_IC_AT[0] && !found; k++) {
-                if (phys_rw(g_base + RI_IC_AT[k] - 16, cur, sizeof cur, 0)) continue;
-                size_t i = 0; while (i < sizeof cur && !cur[i]) i++;
-                if (i < sizeof cur) { lg("Radio icon: area 0x%x in use (another patch)", RI_IC_AT[k]); continue; }
-                ic_cave_at(RI_IC_AT[k], cave);
-                if (phys_rw(g_base + RI_IC_AT[k], cave, sizeof cave, 1) || phys_rw(g_base + RI_IC_AT[k], cur, sizeof cave, 0) || memcmp(cur, cave, sizeof cave)) { lg("Radio icon: hook write failed at 0x%x", RI_IC_AT[k]); return; }
-                g_ic_at = RI_IC_AT[k]; found = 1;
-            }
-            if (!found) {
-                static uint8_t t[0x3000]; uint32_t run = 0, st = 0;          /* zero runs >= 0x100 in the text cave, for the log */
-                if (!phys_rw(g_base + 0x8F69000u, t, sizeof t, 0))
-                    for (uint32_t i = 0; i <= sizeof t; i++) {
-                        if (i < sizeof t && !t[i]) { if (!run++) st = i; continue; }
-                        if (run >= 0x100) lg("Radio icon: zero run 0x%x..0x%x", 0x8F69000u + st, 0x8F69000u + st + run);
-                        run = 0;
-                    }
-                lg("Radio icon: no free area for the icon hook: The Vault icon stays"); return;
-            }
+            if (ic_prepare_hook()) return;
             uint64_t ic[5] = { 1, 0, 0, 0, 0 };            /* req 1, done 0 | img | tm | pthread_create | tex */
             if (phys_rw(g_base + RI_IC, ic, sizeof ic, 1) || ic_site_hook()) { lg("Radio icon: start failed"); ic_site_back(); return; }
             g_ic = 1; g_ic_t = now_ms();

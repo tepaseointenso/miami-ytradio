@@ -16,13 +16,16 @@
 # zone | start     | end (excl.) | owner                  | excl     | note
 text   | 0x8F692E0 | 0x8F69380   | First person           |          | camera switch cave
 text   | 0x8F69380 | 0x8F69400   | Own block loader       |          | asm/ownload.asm, one-shot, 127 B (kept out of LPZ Framegen's 0x8F6A600..0x8F6BD31)
-text   | 0x8F69400 | 0x8F69580   | Unlock hidden settings |          | names / VI-PATCH requests cave (0x8F69400) + owntab lookup (0x8F6954C)
+text   | 0x8F69400 | 0x8F69580   | Unlock hidden settings | radioload | names / VI-PATCH requests cave; exclusive with radio loader/icon alternatives
+text   | 0x8F69400 | 0x8F6947F   | Own block loader       | radioload | MIAMI_RADIO_ONLY fallback; relocated before applying upstream Gyro tail; excludes overlapping icon candidate
+text   | 0x8F69410 | 0x8F69548   | Custom radio           | radioload | upstream icon candidate; not selected while fallback loader at 0x8F69400 is active
 text   | 0x8F69580 | 0x8F696FA   | No clothing            |          |
 text   | 0x8F69700 | 0x8F697E9   | Mandy replaces Lucia   | charswap |
 text   | 0x8F69700 | 0x8F697E9   | Vicky replaces Lucia   | charswap |
 text   | 0x8F69800 | 0x8F69B7D   | No clothing            |          |
 text   | 0x8F69B80 | 0x8F69FE7   | Mandy replaces Lucia   | charswap |
 text   | 0x8F69B80 | 0x8F69FE7   | Vicky replaces Lucia   | charswap |
+text   | 0x8F69C00 | 0x8F69D38   | Custom radio           | charswap | MIAMI_RADIO_ONLY icon fallback; mutually exclusive with Mandy/Vicky; outside LPZ text envelope
 text   | 0x8F6A000 | 0x8F6A1F5   | No clothing            |          |
 text   | 0x8F6A220 | 0x8F6A26C   | Ultrawide 21:9         | uw       | asm/uw_fov.asm (aspect immediate at +0x11 / +0x3F)
 text   | 0x8F6A220 | 0x8F6A26C   | Ultrawide 32:9         | uw       |
@@ -33,7 +36,7 @@ text   | 0x8F6A600 | 0x8F6AB5F   | Gyro aim XML           |          | gyro/xml 
 text   | 0x8F6AC00 | 0x8F6AD1E   | Mandy replaces Lucia   | charswap | asm/swapstream.asm
 text   | 0x8F6AC00 | 0x8F6AD1E   | Vicky replaces Lucia   | charswap | asm/swapstream.asm
 text   | 0x8F6AE00 | 0x8F6AE6D   | No clothing            |          |
-text   | 0x8F6AE70 | 0x8F6AFE0   | Custom radio           |          | radioinject/icon.ld icon hook, 312 B used. Stays here: in the own block the game closed on wheel scroll (it starts a game thread)
+text   | 0x8F6AE70 | 0x8F6AFE0   | Custom radio           |          | legacy icon reservation; not selected: inside excluded LPZ range 0x8F6A600..0x8F6BD31
 text   | 0x8F6B000 | 0x8F6B3B1   | Freecam                |          | asm/freecam.asm
 text   | 0x8F6B700 | 0x8F6B744   | Custom radio           |          | radio/custom/offcave.asm (clone mode: tv.txt; written by radiocustom.elf)
 text   | 0x8F6B780 | 0x8F6B880   | Custom radio           |          | radio/custom/skipcave.asm (clone mode: tv.txt; written by radiocustom.elf)

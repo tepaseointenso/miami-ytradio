@@ -1,5 +1,6 @@
 /* Radio-only adapter. Upstream patch groups are compiled but only gCRG is applied. */
 #include "lang.h"
+#define MIAMI_RADIO_ONLY 1
 #define main vipatch_original_main_unused
 #include "../vendor/vipatch/vipatch.c"
 #undef main
@@ -87,12 +88,13 @@ static int radio_patches_active(void){
  return 1;
 }
 void *radio_game_run(void *unused){
- (void)unused;g_log=fopen(DIR_ "/payload.log","w");lg("Miami YTRadio native radio-only adapter; firmware %08x",kernel_get_fw_version());
+ (void)unused;g_log=fopen(DIR_ "/payload.log","w");lg("Miami YTRadio upstream-next-001 (optional NanoDNS + LPZ); firmware %08x",kernel_get_fw_version());
  for(unsigned i=0;i<sizeof GROUPS/sizeof GROUPS[0];i++)g_on[i]=!strcmp(GROUPS[i].name,"Custom radio");
  for(;;){pid_t pid=find_game();if(pid<=0){usleep(500000);continue;}
   pthread_mutex_lock(&radio_mutex);g_pid=pid;g_base=eboot_base(pid);g_cr3=proc_cr3(pid);g_game=1;radio_attached=0;
   g_rc_state=0;g_rc_stable=0;g_rc_obj=0;g_rc_play=0;g_rc_cap=0;g_ri=0;g_ri_st=0;g_ri_target=0xffff;g_ri_blank=0;g_lbl_obj=0;g_lbl_orig=0;g_lbl_last[0]=0;g_lbl_pre=0;g_lbl_on=0;g_ic=0;g_ic_tex=0;g_ic_slot=0;g_rbm_dirty=1;memset(g_rbm,0,sizeof g_rbm);lv_reset();g_own_pending=0;
-  int supported=g_base==0x400000&&g_cr3;int ready=0;
+   g_own_loader_rva=0;g_ic_at=RI_ICONHOOK_BUILT;
+   int supported=g_base==0x400000&&g_cr3;int ready=0;
   if(!supported)lg("radio-only attach pid %d base %llx: not the supported game build, radio off",pid,(unsigned long long)g_base);
   pthread_mutex_unlock(&radio_mutex);
   /* The own block is made through the game's pad thread: only once the game has finished starting, retried every 3 s; a

@@ -109,7 +109,7 @@ static uint64_t eboot_base(pid_t pid) {
 }
 
 /* ------------------------------------------------------------ physical memory access (page walk + direct map) */
-static uint64_t g_dmap, g_cr3;
+static uint64_t g_dmap, g_cr3, g_proc;
 static uint64_t proc_cr3(pid_t pid) {
     intptr_t proc = kernel_get_proc(pid);
     if (!proc || !KERNEL_OFFSET_VMSPACE_VM_PMAP) return 0;
@@ -118,6 +118,24 @@ static uint64_t proc_cr3(pid_t pid) {
     if (!vms || kernel_copyout((intptr_t)(vms + KERNEL_OFFSET_VMSPACE_VM_PMAP + 32), d, sizeof d)) return 0;
     g_dmap = d[0] - d[1];
     return d[1];
+}
+/* vi-ytm 1.0.5: the game's page tables are still the ones we walk. Console 2026-12-05: twice a kernel panic right after
+   the game closed (once on closing it with the radio playing). On exit the kernel moves the game to the kernel's own
+   vmspace and frees its page-table pages; our audio writer (every few ms) and the 50 ms loop kept walking them from
+   the cached cr3 until find_game() noticed, reading freed pages as page tables and writing where they pointed. Now
+   every access first reads the game's current vmspace (cached proc pointer: two kernel reads, no allproc walk) and
+   stops when its cr3 is not ours any more; a write checks again right before it writes. */
+static uint64_t game_cr3(pid_t pid) {   /* the game's cr3, kept with its proc for cr3_live() */
+    uint64_t c = proc_cr3(pid);
+    g_proc = c ? (uint64_t)kernel_get_proc(pid) : 0;
+    return c;
+}
+static int cr3_live(void) {
+    if (!g_proc || !g_cr3) return 0;
+    uint64_t vms = (uint64_t)kernel_getlong((intptr_t)(g_proc + KERNEL_OFFSET_PROC_P_VMSPACE)), d[2];
+    if (!vms || kernel_copyout((intptr_t)(vms + KERNEL_OFFSET_VMSPACE_VM_PMAP + 32), d, sizeof d)) return 0;
+    if (d[1] != g_cr3) { g_cr3 = 0; return 0; }   /* gone for good: nothing walks it again until the next attach */
+    return 1;
 }
 static uint64_t v2p(uint64_t va, uint64_t *lim) {
     uint64_t e = g_cr3 & 0x000ffffffffff000ull;
@@ -150,11 +168,13 @@ static int phys_rw(uint64_t va, void *buf, size_t len, int wr) {
     if (wr) wtrack(va, len);
 #endif
     uint8_t *p = buf;
+    if (!cr3_live()) return -1;
     while (len) {
         uint64_t lim = 0, pa = v2p(va, &lim);
         if (pa == (uint64_t)-1) return -1;
         size_t c = (size_t)(lim - pa); if (c > len) c = len;
         if (!c || lim <= pa) return -1;                       /* odd page entry: never loop forever */
+        if (wr && !cr3_live()) return -1;
         int r = wr ? kernel_copyin(p, (intptr_t)(g_dmap + pa), c) : kernel_copyout((intptr_t)(g_dmap + pa), p, c);
         if (r) return -1;
         va += c; p += c; len -= c;
@@ -308,6 +328,77 @@ static int64_t now_ms(void) {
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+/* ------------------------------------------------------------ the game's code padding (vi-ytm 1.0.5)
+   Our two pieces of code that must sit in the eboot text (the one-shot own-block loader below, the radio icon hook) go
+   in the padding after the last code byte, 0x8F69300..0x8F6C000, which other mods use too: VI-Patch / Patch Manager
+   code entries, and ps5-mvfg (frame generation), which places its launch hook, world-wait counters and module loader
+   there at game launch and moves them when their usual place is taken. Fixed addresses lost that race (issue: with
+   VI-Patch's Weather fix at 0x8f6a400, mvfg moved its launch hook to 0x8f69300..0x8f6a225, over our loader at
+   0x8F69380: "loader cave not free", no radio that launch; ps5-mvfg's own loader log said so). Now each piece takes a
+   place that is all zero with PAD_MARGIN zeros around it and that nobody is known to want: mvfg's usual places (its
+   module loader is written only when the game world loads, after us), every padding range mvfg's loader log names
+   this launch, VI-Patch's known pieces. Tried: the old address first (unchanged where it was free), then from the top
+   down (mvfg's moved pieces fill from the bottom). */
+#define PAD_LO     0x8F69300u
+#define PAD_HI     0x8F6C000u
+#define PAD_MARGIN 32u
+#define MVFG_LOG   "/data/ps5-framegen-logs/ps5-fg-loader.txt"
+static uint8_t g_pad[PAD_HI - PAD_LO], g_pad_res[PAD_HI - PAD_LO];
+static void pad_reserve(uint64_t a, uint64_t b) {
+    if (a < PAD_LO) a = PAD_LO;
+    if (b > PAD_HI) b = PAD_HI;
+    for (; a < b; a++) g_pad_res[a - PAD_LO] = 1;
+}
+static int pad_scan(uint64_t base) {
+    static const uint32_t KEEP[][2] = {
+        { 0x8F6A000u, 0x8F6AF80u },   /* ps5-mvfg launch hook (m2inj), usual place (0xF25 B) */
+        { 0x8F6AF80u, 0x8F6AFC0u },   /* ps5-mvfg world-wait counters */
+        { 0x8F6B000u, 0x8F6B880u },   /* ps5-mvfg module loader (m3b3c, 0x814 B), written when the world loads */
+        { 0x8F6A220u, 0x8F6A26Cu }, { 0x8F6A270u, 0x8F6A39Eu }, { 0x8F6A400u, 0x8F6A5FAu },   /* VI-Patch: Ultrawide, FOV, Weather fix */
+        { 0x8F6B880u, 0x8F6B8CFu }, { 0x8F6BFA8u, 0x8F6BFF8u },                              /* VI-Patch: Unlock hidden settings, FOV */
+        { 0x8F6BE00u, 0x8F6BEF0u },   /* VI-Patch 120 Hz cave (HZ_CAVE) */
+    };
+    if (phys_rw(base + PAD_LO, g_pad, sizeof g_pad, 0)) return -1;
+    memset(g_pad_res, 0, sizeof g_pad_res);
+    for (size_t i = 0; i < sizeof KEEP / sizeof KEEP[0]; i++) pad_reserve(KEEP[i][0], KEEP[i][1]);
+    FILE *f = fopen(MVFG_LOG, "r");            /* "code area: the launch hook (m2inj) at 0x8f69300..0x8f6a225 (moved...)" */
+    int n = 0;
+    if (f) {
+        char ln[512];
+        while (fgets(ln, sizeof ln, f))
+            for (char *q = ln; (q = strstr(q, "0x")); q += 2) {
+                unsigned long long a, b;
+                if (sscanf(q, "0x%llx..0x%llx", &a, &b) != 2 || b <= a) continue;
+                if (a >= base + PAD_LO && a < base + PAD_HI) { a -= base; b -= base; }   /* absolute -> RVA */
+                if (a < PAD_HI && b > PAD_LO && b - a < 0x3000) { pad_reserve(a, b + 1); n++; }
+            }
+        fclose(f);
+    }
+    if (n) lg("Code padding: %d range(s) from ps5-mvfg's loader log kept free", n);
+    return 0;
+}
+static int pad_free(uint32_t va, uint32_t len) {
+    if (va < PAD_LO + PAD_MARGIN || va + len + PAD_MARGIN > PAD_HI) return 0;
+    for (uint32_t x = va - PAD_MARGIN; x < va + len + PAD_MARGIN; x++) if (g_pad[x - PAD_LO] || g_pad_res[x - PAD_LO]) return 0;
+    return 1;
+}
+static void pad_why(uint32_t va, uint32_t len, const char *what) {   /* the log line for a place that is not free */
+    if (va < PAD_LO || va + len > PAD_HI) return;
+    char hx[3 * 16 + 1] = "";
+    for (int i = 0; i < 16 && va + i < PAD_HI; i++) sprintf(hx + 3 * i, "%02x ", g_pad[va + i - PAD_LO]);
+    int res = 0; for (uint32_t x = va; x < va + len; x++) res |= g_pad_res[x - PAD_LO];
+    lg("Code padding: %s's usual place %x is taken (%s; bytes there: %s)", what, va, res ? "kept for ps5-mvfg / VI-Patch" : "in use, or other code within 32 B", hx);
+}
+/* a place for len bytes: pref if free, else the highest free one (16-aligned); 0 = no room */
+static uint32_t pad_alloc(uint32_t len, uint32_t pref, const char *what) {
+    if (pref && pad_free(pref, len)) return pref;
+    if (pref) pad_why(pref, len, what);
+    for (uint32_t va = (PAD_HI - PAD_MARGIN - len) & ~15u; va >= PAD_LO + PAD_MARGIN; va -= 16)
+        if (pad_free(va, len)) { lg("Code padding: %s at %x (%u B)", what, va, len); return va; }
+    lg("Code padding: no room for %s (%u B)", what, len);
+    return 0;
+}
+
 /* ------------------------------------------------------------ own memory block (src/caves.map zone "own")
    The eboot caves are full, so mods that only the payload installs live in a block mapped into the game right after
    the eboot image: RVA 0xE800000 (nothing is mapped from 0xE7C8000 to 0x10000000), in rel32 reach of every hook site,
@@ -329,10 +420,17 @@ static int g_own;                             /* 1 = the block is in this game p
 static int g_own_pending;                     /* 1 = not made yet: own_tick waits for the game to finish starting */
 /* one call fn(OWN, OWN_SZ, prot, flags, -1, 0) through the loader on the pad thread (fn = mmap, or the exec test);
    0 = the game ran it (*res = rax), -1 = not run */
+static const uint8_t OL_REL[] = { 0x10, 0x30, 0x3b, 0x4d, 0x54, 0x5a, 0x7b };   /* the loader's rel32 fields (built at OL_CAVE) */
 static int own_load(uint64_t base, uint64_t mm, uint32_t prot, uint64_t *res) {
     uint8_t cave[sizeof OL_HEX / 2], cur[sizeof cave], site[7];
     int n = hexb(OL_HEX, cave, sizeof cave);
     if (phys_rw(base + OL_SITE, site, 7, 0)) return -1;
+    /* vi-ytm 1.0.5: the loader goes where the padding is free (pad_alloc), moved by the difference; our own leftover
+       at OL_CAVE (an older version) counts as free there */
+    uint32_t at = 0;
+    if (!phys_rw(base + OL_CAVE, cur, (size_t)n, 0) && !memcmp(cur, cave, (size_t)n)) at = OL_CAVE;
+    else if (pad_scan(base) || !(at = pad_alloc((uint32_t)n, OL_CAVE, "own-block loader"))) { lg("Own block: no free place for the loader: radio off this launch"); return -1; }
+    for (size_t i = 0; i < sizeof OL_REL; i++) { int32_t d; memcpy(&d, cave + OL_REL[i], 4); d -= (int32_t)(at - OL_CAVE); memcpy(cave + OL_REL[i], &d, 4); }
     if (memcmp(site, OL_ORIG, 7)) {
         /* vi-ytm 1.0.3: Gyro aim (Patch Manager) puts "jmp its cave; nop; nop" on this site, and its cave runs the
            original instruction and comes back. The loader then ends with a jump to that cave instead of the original
@@ -341,17 +439,17 @@ static int own_load(uint64_t base, uint64_t mm, uint32_t prot, uint64_t *res) {
         if (site[0] != 0xe9 || site[5] != 0x90 || site[6] != 0x90 || gt < 0x1000u || gt >= 0x8F6C000u) {
             lg("Own block: pad site %x is not original or a jump (another tool): no block", OL_SITE); return -1;
         }
-        int32_t r2 = (int32_t)(gt - (OL_CAVE + (uint32_t)n - 12 + 5));
+        int32_t r2 = (int32_t)(gt - (at + (uint32_t)n - 12 + 5));
         uint8_t tail[12] = { 0xe9, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 }; memcpy(tail + 1, &r2, 4);
         memcpy(cave + n - 12, tail, 12);
         lg("Own block: pad site has a jump to %llx (Gyro aim): the loader chains to it", (unsigned long long)gt);
     }
-    if (phys_rw(base + OL_CAVE, cur, (size_t)n, 0)) return -1;
-    for (int i = 0; i < n; i++) if (cur[i] && cur[i] != cave[i]) { lg("Own block: loader cave %x not free", OL_CAVE); return -1; }
+    if (phys_rw(base + at, cur, (size_t)n, 0)) return -1;
+    for (int i = 0; i < n; i++) if (cur[i] && cur[i] != cave[i]) { lg("Own block: loader place %x not free", at); return -1; }
     struct { uint64_t fn; uint32_t req, prot; uint64_t res; } st = { mm, 0, prot, 0 };
     uint32_t req = 1;
-    uint8_t jmp[7] = { 0xe9, 0, 0, 0, 0, 0x90, 0x90 }; int32_t rel = (int32_t)(OL_CAVE - (OL_SITE + 5)); memcpy(jmp + 1, &rel, 4);
-    if (phys_rw(base + OL_CAVE, cave, (size_t)n, 1) || phys_rw(base + OL_S, &st, sizeof st, 1) ||
+    uint8_t jmp[7] = { 0xe9, 0, 0, 0, 0, 0x90, 0x90 }; int32_t rel = (int32_t)(at - (OL_SITE + 5)); memcpy(jmp + 1, &rel, 4);
+    if (phys_rw(base + at, cave, (size_t)n, 1) || phys_rw(base + OL_S, &st, sizeof st, 1) ||
         phys_rw(base + OL_S + 8, &req, 4, 1) || phys_rw(base + OL_SITE, jmp, 7, 1)) {
         phys_rw(base + OL_SITE, site, 7, 1); lg("Own block: loader write failed"); return -1;
     }
@@ -361,6 +459,7 @@ static int own_load(uint64_t base, uint64_t mm, uint32_t prot, uint64_t *res) {
     usleep(100000);
     if (phys_rw(base + OL_S + 8, &req, 4, 0)) return -1;
     if (req == 1) { uint32_t z = 0; phys_rw(base + OL_S + 8, &z, 4, 1); }
+    if (req != 3) { memset(cur, 0, (size_t)n); phys_rw(base + at, cur, (size_t)n, 1); }   /* vi-ytm 1.0.5: loader gone, its place free again */
     if (req != 2) { lg("Own block: the pad thread did not run the loader (state %u, %lld ms)", req, (long long)(now_ms() - t0)); return -1; }
     phys_rw(base + OL_S + 16, res, 8, 0);
     lg("Own block: pad thread called %llx (prot %u) -> %llx (%lld ms)", (unsigned long long)mm, prot, (unsigned long long)*res, (long long)(now_ms() - t0));
@@ -811,7 +910,7 @@ static void hz_install(pid_t pid) {
     uint64_t base = 0; uint32_t h = 0; intptr_t op = 0, isp = 0, cfg = 0, rb = 0, sf = 0; uint64_t slot = 0;
     for (int t = 0; t < 600; t++) {
         if (!base) base = eboot_base(pid);
-        if (base && !g_cr3) g_cr3 = proc_cr3(pid);
+        if (base && !g_cr3) g_cr3 = game_cr3(pid);
         if (base && g_cr3 && !kernel_dynlib_handle(pid, "libSceVideoOut.sprx", &h) && h) {
             op = kernel_dynlib_dlsym(pid, h, "sceVideoOutOpen");
             isp = kernel_dynlib_dlsym(pid, h, "sceVideoOutIsOutputSupported");
@@ -1354,6 +1453,7 @@ static int rc_rd(uint64_t a, void *v, size_t n) { return kernel_proc_copyout(g_p
    heap chunk the game aborted on three times). */
 static int game_wr(uint64_t va, const void *src, size_t n) {
     if (!phys_rw(va, (void *)src, n, 1)) return 0;
+    if (!g_cr3) return -1;                    /* vi-ytm 1.0.5: the game is gone (cr3_live): no copyin to a dead pid */
     return kernel_proc_copyin(g_pid, (void *)src, (intptr_t)va, n) ? -1 : 0;
 }
 static int rc_wr(uint64_t a, const void *v, size_t n) {
@@ -2287,7 +2387,7 @@ static void lv_tick(void) {
    Manager's PPSA38500.xml (console, 2026-12-04): 0x8F69410..0x8F69548 (after our loader cave, before No clothing's
    0x8F69580) and 0x8F6A980..0x8F6AAB8 (after Gyro aim's 0x8F6A934) are used by none; 0x8F69000..0x8F692E0 is game code. The blob is built for 0x8F69800: its 17 rel32 fields that point outside it (state block, game
    functions, names cave) are moved by the difference (RI_IC_REL, from llvm-objdump of ri_iconhook.h). */
-static const uint32_t RI_IC_AT[] = { 0x8F69410u, 0x8F6A980u, 0x8F69800u };
+static const uint32_t RI_IC_AT[] = { 0x8F69410u, 0x8F6A980u, 0x8F69800u };   /* older versions' places (still found there) */
 static const uint16_t RI_IC_REL[] = { 0x17, 0x27, 0x5a, 0x6a, 0x70, 0x86, 0x92, 0x99, 0xb1, 0xdb, 0xf1, 0x10b, 0x113, 0x11a, 0x11f, 0x126, 0x12e };
 static uint32_t g_ic_at = 0x8F69800u;           /* where this game's hook is */
 #define RI_ICONHOOK g_ic_at
@@ -2330,13 +2430,17 @@ static void ic_cave_at(uint32_t at, uint8_t *cave) {   /* the hook relocated to 
         int32_t d; memcpy(&d, cave + RI_IC_REL[i], 4); d -= (int32_t)(at - RI_ICONHOOK_BUILT); memcpy(cave + RI_IC_REL[i], &d, 4);
     }
 }
+static int ic_is_ours(uint32_t at) {          /* our hook, relocated to at, is there */
+    uint8_t cave[RI_ICONHOOK_LEN], cur[RI_ICONHOOK_LEN];
+    if (at < PAD_LO || at + RI_ICONHOOK_LEN > PAD_HI) return 0;
+    ic_cave_at(at, cave);
+    return !phys_rw(g_base + at, cur, sizeof cur, 0) && !memcmp(cur, cave, sizeof cave);
+}
 static void ic_site_back(void) {             /* text lookup site back to the names jump (only if it is ours) */
     uint8_t site[8];
     if (phys_rw(g_base + CAP_SITE, site, 8, 0) || site[0] != 0xe9) return;
-    for (size_t i = 0; i < sizeof RI_IC_AT / sizeof RI_IC_AT[0]; i++) {
-        int32_t rel = (int32_t)(RI_IC_AT[i] - (CAP_SITE + 5));
-        if (!memcmp(site + 1, &rel, 4)) { phys_rw(g_base + CAP_SITE, (void *)IC_NAMES_JMP, 8, 1); return; }
-    }
+    int32_t rel; memcpy(&rel, site + 1, 4);
+    if (ic_is_ours((uint32_t)(CAP_SITE + 5 + rel))) phys_rw(g_base + CAP_SITE, (void *)IC_NAMES_JMP, 8, 1);
 }
 static int ic_site_hook(void) {
     uint8_t site[8]; int32_t rel = (int32_t)(RI_ICONHOOK - (CAP_SITE + 5));
@@ -2394,21 +2498,23 @@ static void ri_icon(void) {
         if (img && (done == 2 || req == 3)) { g_ic = 3; g_ic_t = now_ms(); g_ic_img = img; lg("Radio icon: texture still pending from an earlier payload"); return; }
         if (img && done == 1) { g_ic = 1; g_ic_t = now_ms(); lg("Radio icon: image %llx from an earlier payload in this game", (unsigned long long)img); }
         else {
-            uint8_t cave[RI_ICONHOOK_LEN], cur[RI_ICONHOOK_LEN + 32];
+            uint8_t cave[RI_ICONHOOK_LEN];
             g_ic = -1;
             int found = 0;                             /* our hook already there (earlier payload), else a free slot */
-            for (size_t k = 0; k < sizeof RI_IC_AT / sizeof RI_IC_AT[0] && !found; k++) {
-                ic_cave_at(RI_IC_AT[k], cave);
-                if (phys_rw(g_base + RI_IC_AT[k] - 16, cur, sizeof cur, 0)) continue;
-                if (!memcmp(cur + 16, cave, sizeof cave)) { g_ic_at = RI_IC_AT[k]; found = 1; }
-            }
-            for (size_t k = 0; k < sizeof RI_IC_AT / sizeof RI_IC_AT[0] && !found; k++) {
-                if (phys_rw(g_base + RI_IC_AT[k] - 16, cur, sizeof cur, 0)) continue;
-                size_t i = 0; while (i < sizeof cur && !cur[i]) i++;
-                if (i < sizeof cur) { lg("Radio icon: area 0x%x in use (another patch)", RI_IC_AT[k]); continue; }
-                ic_cave_at(RI_IC_AT[k], cave);
-                if (phys_rw(g_base + RI_IC_AT[k], cave, sizeof cave, 1) || phys_rw(g_base + RI_IC_AT[k], cur, sizeof cave, 0) || memcmp(cur, cave, sizeof cave)) { lg("Radio icon: hook write failed at 0x%x", RI_IC_AT[k]); return; }
-                g_ic_at = RI_IC_AT[k]; found = 1;
+            for (size_t k = 0; k < sizeof RI_IC_AT / sizeof RI_IC_AT[0] && !found; k++)
+                if (ic_is_ours(RI_IC_AT[k])) { g_ic_at = RI_IC_AT[k]; found = 1; }
+            ic_cave_at(PAD_LO, cave);         /* its first byte is the same wherever it is */
+            int scanned = !found && !pad_scan(g_base);
+            if (scanned)                      /* vi-ytm 1.0.5: an earlier payload's hook anywhere in the padding, else a free place */
+                for (uint32_t a = PAD_LO; a + RI_ICONHOOK_LEN <= PAD_HI && !found; a += 16)
+                    if (g_pad[a - PAD_LO] == cave[0] && ic_is_ours(a)) { g_ic_at = a; found = 1; }
+            if (!found && scanned) {
+                uint32_t at = pad_alloc(RI_ICONHOOK_LEN, RI_IC_AT[0], "radio icon hook");
+                if (at) {
+                    ic_cave_at(at, cave);
+                    if (phys_rw(g_base + at, cave, sizeof cave, 1) || !ic_is_ours(at)) { lg("Radio icon: hook write failed at 0x%x", at); return; }
+                    g_ic_at = at; found = 1;
+                }
             }
             if (!found) {
                 static uint8_t t[0x3000]; uint32_t run = 0, st = 0;          /* zero runs >= 0x100 in the text cave, for the log */
@@ -2787,7 +2893,7 @@ static pid_t wait_game(void) {
 static uint64_t patch_game(pid_t pid, int n) {
     uint64_t base = 0;
     for (int i = 0; i < 4000 && !(base = eboot_base(pid)); i++) usleep(5000);
-    for (int i = 0; i < 1000 && !(g_cr3 = proc_cr3(pid)); i++) usleep(10000);
+    for (int i = 0; i < 1000 && !(g_cr3 = game_cr3(pid)); i++) usleep(10000);
     lg("game pid %d base 0x%llx cr3 %llx", pid, (unsigned long long)base, (unsigned long long)g_cr3);
     if (!base || !g_cr3) { notify("could not reach the game"); return 0; }
     /* own memory block: made later by own_tick, always (Gyro aim can be switched on live from its row, Color filter's

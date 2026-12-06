@@ -2388,6 +2388,10 @@ static void lv_tick(void) {
    0x8F69580) and 0x8F6A980..0x8F6AAB8 (after Gyro aim's 0x8F6A934) are used by none; 0x8F69000..0x8F692E0 is game code. The blob is built for 0x8F69800: its 17 rel32 fields that point outside it (state block, game
    functions, names cave) are moved by the difference (RI_IC_REL, from llvm-objdump of ri_iconhook.h). */
 static const uint32_t RI_IC_AT[] = { 0x8F69410u, 0x8F6A980u, 0x8F69800u };   /* older versions' places (still found there) */
+/* vi-ytm 1.0.5: the hook lives in our own block, like the names cave it chains to (same lookup site): nothing of ours
+   stays in the game's code padding that other mods share. Tried on 2026-12-02 and the game closed on a wheel scroll;
+   that was before the kernel_proc_copyin overrun was found (2026-12-04, game_wr), the likely cause. */
+#define RI_IC_OWN 0xE806000u                   /* after TT_BUF (0xE805A40 + 0x400) */
 static const uint16_t RI_IC_REL[] = { 0x17, 0x27, 0x5a, 0x6a, 0x70, 0x86, 0x92, 0x99, 0xb1, 0xdb, 0xf1, 0x10b, 0x113, 0x11a, 0x11f, 0x126, 0x12e };
 static uint32_t g_ic_at = 0x8F69800u;           /* where this game's hook is */
 #define RI_ICONHOOK g_ic_at
@@ -2432,7 +2436,7 @@ static void ic_cave_at(uint32_t at, uint8_t *cave) {   /* the hook relocated to 
 }
 static int ic_is_ours(uint32_t at) {          /* our hook, relocated to at, is there */
     uint8_t cave[RI_ICONHOOK_LEN], cur[RI_ICONHOOK_LEN];
-    if (at < PAD_LO || at + RI_ICONHOOK_LEN > PAD_HI) return 0;
+    if (at != RI_IC_OWN && (at < PAD_LO || at + RI_ICONHOOK_LEN > PAD_HI)) return 0;
     ic_cave_at(at, cave);
     return !phys_rw(g_base + at, cur, sizeof cur, 0) && !memcmp(cur, cave, sizeof cave);
 }
@@ -2500,21 +2504,15 @@ static void ri_icon(void) {
         else {
             uint8_t cave[RI_ICONHOOK_LEN];
             g_ic = -1;
-            int found = 0;                             /* our hook already there (earlier payload), else a free slot */
+            int found = 0;                             /* our hook already there (earlier payload), else the own block */
+            if (ic_is_ours(RI_IC_OWN)) { g_ic_at = RI_IC_OWN; found = 1; }
             for (size_t k = 0; k < sizeof RI_IC_AT / sizeof RI_IC_AT[0] && !found; k++)
                 if (ic_is_ours(RI_IC_AT[k])) { g_ic_at = RI_IC_AT[k]; found = 1; }
-            ic_cave_at(PAD_LO, cave);         /* its first byte is the same wherever it is */
-            int scanned = !found && !pad_scan(g_base);
-            if (scanned)                      /* vi-ytm 1.0.5: an earlier payload's hook anywhere in the padding, else a free place */
-                for (uint32_t a = PAD_LO; a + RI_ICONHOOK_LEN <= PAD_HI && !found; a += 16)
-                    if (g_pad[a - PAD_LO] == cave[0] && ic_is_ours(a)) { g_ic_at = a; found = 1; }
-            if (!found && scanned) {
-                uint32_t at = pad_alloc(RI_ICONHOOK_LEN, RI_IC_AT[0], "radio icon hook");
-                if (at) {
-                    ic_cave_at(at, cave);
-                    if (phys_rw(g_base + at, cave, sizeof cave, 1) || !ic_is_ours(at)) { lg("Radio icon: hook write failed at 0x%x", at); return; }
-                    g_ic_at = at; found = 1;
-                }
+            if (!found && g_own) {
+                ic_cave_at(RI_IC_OWN, cave);
+                if (game_wr(g_base + RI_IC_OWN, cave, sizeof cave) || !ic_is_ours(RI_IC_OWN)) { lg("Radio icon: hook write failed at 0x%x", RI_IC_OWN); return; }
+                g_ic_at = RI_IC_OWN; found = 1;
+                lg("Radio icon: hook in the own block at 0x%x", RI_IC_OWN);
             }
             if (!found) {
                 static uint8_t t[0x3000]; uint32_t run = 0, st = 0;          /* zero runs >= 0x100 in the text cave, for the log */

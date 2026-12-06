@@ -39,6 +39,11 @@ extern u64 AUDG __attribute__((visibility("hidden")));     /* [0xE7BB860] audio 
 extern u64 OUTG __attribute__((visibility("hidden")));     /* [0xDD42B98] +0x28 = mixer channel buffers */
 extern u8 GENF(void *wp) __attribute__((visibility("hidden")));
 extern const volatile u8 RIBM[] __attribute__((visibility("hidden")));   /* own 0xE802C00: 1024-bit map of extra station sound ids (payload) */
+/* own 0xE802C80 (vi-ytm 1.0.5): {u32 calls this tick, u32 calls last tick, u32 ticks with more than one, u32 max}. The game
+   sometimes runs a second wave player of the station for a moment (song change, wheel): both got the full block and the
+   music played twice as loud, saturated (users' reports; console 2026-12-06: 207 doubled ticks while skipping). Now the
+   block is divided by last tick's call count, so the sum stays at the chosen volume and no source is muted. */
+extern volatile u32 RIX[] __attribute__((visibility("hidden")));
 
 static inline float K(u32 bits) { float f; __asm__("movd %1, %0" : "=x"(f) : "r"(bits)); return f; }
 
@@ -50,7 +55,11 @@ u8 ri_gen(u8 *wp) {
     u8 *ring = (u8 *)s->ring;
     if (!ring) {                                            /* first call: the game's malloc gives us the ring, once */
         if (s->mallocfn && !__atomic_exchange_n(&s->lock, 1u, __ATOMIC_ACQ_REL)) {
-            void *p = ((void *(*)(u64))s->mallocfn)(RING_BYTES);
+            /* vi-ytm 1.0.4: + 4 KB guard after the ring, filled and checked by the payload (ring_guard, radio_game.c;
+               console 2026-12-04: the game aborted twice in its malloc on the heap chunk right after the ring). 1.0.4
+               patched this size into the binary only; 1.0.5 rebuilt from here without it and the guard fill broke the
+               game's next heap chunk (crash at load, console 2026-12-06). */
+            void *p = ((void *(*)(u64))s->mallocfn)(RING_BYTES + 0x1000u);
             s->allocs++;
             if (p) s->ring = (u64)p;
         }
@@ -71,7 +80,11 @@ u8 ri_gen(u8 *wp) {
         if (s->flushreq != s->flushseen) { s->flushseen = s->flushreq; rp = w; }
         u32 avail = w - rp;
         if (avail > NFR) { rp = w; avail = 0; }             /* player restarted / far behind: start fresh */
+        u32 n = __atomic_exchange_n(&RIX[0], 0u, __ATOMIC_ACQ_REL);
+        RIX[1] = n;
+        if (n > 1) { RIX[2]++; if (n > RIX[3]) RIX[3] = n; }
         float gn = s->gain, half = K(0x3f000000u);
+        if (n > 1 && n < 9) gn = gn / (float)(int)n;
         int ok = avail >= 256;
         if (!ok) gn = K(0);                                 /* nothing queued: silence, never the game's song */
         const s16 *src = (const s16 *)(ring + BLK);
@@ -94,6 +107,7 @@ u8 ri_gen(u8 *wp) {
         __asm__ volatile("rep movsl" : "+D"(out), "+S"(c), "+c"(n) : : "memory");
     }
     s->lastch = ch;
+    __atomic_fetch_add(&RIX[0], 1u, __ATOMIC_ACQ_REL);
     s->hits++;
     return r;
 }

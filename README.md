@@ -24,7 +24,7 @@
 - [What it is](#what-it-is)
 - [Features](#features)
 - [Requirements](#requirements)
-- [Compatibility with VI-Patch patches](#compatibility-with-vi-patch-patches)
+- [Compatibility with other mods and patches](#compatibility-with-other-mods-and-patches)
 - [Installation](#installation)
 - [How to use it](#how-to-use-it)
 - [Troubleshooting](#troubleshooting)
@@ -54,7 +54,7 @@ better sound quality.
 | 🔐 **Your YouTube account** *(optional)* | Sign in with a TV code, with no passwords or cookies. Your playlists, private ones and "Liked music" included, appear on the page. In the future it may also allow better sound quality. |
 | 🔎 **Song search** | Search for a song or an artist and tap it: it plays right away, then the radio carries on with your playlist. |
 | 🔗 **No account needed** | Everything works without signing in: search for songs, or paste a link to a public or unlisted playlist, or to a single song. |
-| 🎮 **Controller shortcuts** | With the wheel open on the station, **R2** skips to the next song, **L2** goes back and **□ Square** turns shuffle on or off. The text changes at once. |
+| 🎮 **Controller shortcuts** | With the radio wheel open on the station (**D-pad left** held), **R2** skips to the next song, **L2** goes back, **□ Square** turns shuffle on or off and **△ Triangle** sets the volume (low, medium, high). The text changes at once. The weapon wheel, the trunk and driving never change the song. |
 | 📻 **Radios in the game world** | The radios you find around the map play the station too, with the song and the controls. |
 | 🔀 **Shuffle** | Plays the playlist in random order, with no repeats. Turn it on from the page or with **□ Square** on the wheel. **R2** / **L2** follow that order too. |
 | 📱 **Home screen app** | A *Miami YTRadio* tile opens the console's browser with a QR code, so you can set it up from your phone in seconds. |
@@ -79,6 +79,7 @@ jailbreak with kstuff. These are confirmed to work:
 | Firmware | Status | Notes |
 |---|---|---|
 | **10.01** | ✅ Confirmed | |
+| **11.60** | ✅ Confirmed | |
 | **13.20** | ✅ Confirmed | PS5 Pro, kstuff-ng v1.02 |
 | **13.40** | ✅ Confirmed | |
 | **13.60** | ✅ Confirmed | |
@@ -88,10 +89,11 @@ jailbreak with kstuff. These are confirmed to work:
 > Miami YTRadio works on its own. If you also use another radio mod or patch that adds a custom station, turn that
 > station off: both use the same hidden station of the game.
 
-## Compatibility with VI-Patch patches
+## Compatibility with other mods and patches
 
-Tested with the VI-Patch patches in Patch Manager (PS Patch System) for version 01.002.001, with Miami YTRadio
-v1.0.3 or later:
+Since v1.0.5, Miami YTRadio looks for a free spot in the game's memory on its own, so it can run next to other mods
+that change the game. Tested with the VI-Patch patches in Patch Manager (PS Patch System) for version 01.002.001 and
+with frame generation:
 
 | Patch | Status | Notes |
 |---|---|---|
@@ -100,6 +102,8 @@ v1.0.3 or later:
 | **Gyro aim** | ✅ Works | Both work at the same time. Needs Miami YTRadio v1.0.3 or later: older versions don't show the station with this patch on. |
 | **First person** | ❔ Not confirmed | On my console this patch crashes the game by itself, even without Miami YTRadio, so I couldn't test them together. |
 | **Custom radio** (VI-Patch payload) | ❌ Don't combine | Miami YTRadio uses that same hidden station, so the two clash. |
+| **ps5-mvfg** (frame generation) | ✅ Works | Needs Miami YTRadio **v1.0.5** or later. Older versions could make the station disappear or the game crash. |
+| **Weather fix** + **ps5-mvfg** together | ❌ Don't combine | These two clash with each other, even without Miami YTRadio (black screen or the console shuts down). If you use ps5-mvfg, turn off the Weather fix and use the *Dynamic weather* option in ps5-mvfg's own menu instead. |
 | All the others | ❔ Should work | Not tried in game yet, but none of them writes to the parts of the game Miami YTRadio changes. |
 
 Tried another patch? Open an issue and say how it went, and it will be added to this table.
@@ -152,8 +156,10 @@ Use any of these:
 Get in a vehicle, or put on your character's headphones, and open the radio wheel. **The station is the last one on the wheel.** From the settings page you
 can pause, skip, turn on shuffle, change the volume or pick a song from the queue at any time.
 
-With the wheel open on the station, **R2** / **L2** change the song and **□ Square** turns shuffle on or off. You can
-press R2 / L2 several times in a row: the wheel shows each song at once, and the music changes half a second after the
+Hold **D-pad left** to open the radio wheel. While it is open on the station, **R2** / **L2** change the song and
+**□ Square** turns shuffle on or off. In a vehicle or with headphones, **△ Triangle** switches between low, medium and
+high volume (the radios in the game world have the game's own volume control). Once you let go of D-pad left, these buttons go back to the game: switching
+weapons, opening the trunk or accelerating never change the song. You can press R2 / L2 several times in a row: the wheel shows each song at once, and the music changes half a second after the
 last press. The same works on the radios you find in the game world.
 
 <div align="center"><img src="docs/images/web-en.jpg" width="66%" alt="Settings page">&nbsp;<img src="docs/images/web-phone-en.jpg" width="23%" alt="Settings page on a phone"></div>
@@ -170,11 +176,14 @@ last press. The same works on the radios you find in the game world.
 | Problem | What to try |
 |---|---|
 | The station is not on the wheel | Check the game version (01.002.001). Get in a vehicle and open the wheel: the station is the **last** one. Send the payload again if needed. |
+| The station is missing, or the game crashes, when using other mods (frame generation, Patch Manager patches) | Update to Miami YTRadio **v1.0.5** or later and check the [compatibility table](#compatibility-with-other-mods-and-patches). |
+| The song changes when switching weapons | Update to **v1.0.5** or later: the buttons now only work on the radio wheel. |
 | The settings page doesn't open | Use the exact address from the notification, and make sure the phone or computer is on the same network as the PS5. |
 | "Could not play the song" | Try another song. If no song plays, YouTube may have changed something on their side. |
 | Stations or names get mixed up | If you turned on the old live title (`live_label=1` in `/data/vi-ytm/radio/radio.txt`), set it to `live_label=0` and restart the game. It is no longer needed. |
 
 Logs are in `/data/vi-ytm/payload.log` (game integration) and `/data/vi-ytm/radio.log` (YouTube and playback).
+When you report a problem in an issue, attach both files and say your firmware and which other mods or patches you use.
 
 ## Known limitations
 

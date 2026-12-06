@@ -24,7 +24,7 @@
 - [Qué es](#qué-es)
 - [Funciones](#funciones)
 - [Requisitos](#requisitos)
-- [Compatibilidad con los parches de VI-Patch](#compatibilidad-con-los-parches-de-vi-patch)
+- [Compatibilidad con otros mods y parches](#compatibilidad-con-otros-mods-y-parches)
 - [Instalación](#instalación)
 - [Cómo se usa](#cómo-se-usa)
 - [Solución de problemas](#solución-de-problemas)
@@ -55,7 +55,7 @@ también una mejor calidad de sonido.
 | 🔐 **Tu cuenta de YouTube** *(opcional)* | Inicio de sesión con código de TV, sin contraseñas ni cookies. Tus playlists, también las privadas y «Música que me gusta», aparecen en la página. En un futuro quizá permita también una mejor calidad de sonido. |
 | 🔎 **Búsqueda de canciones** | Busca una canción o un artista y tócala: suena al momento y después la radio sigue con tu playlist. |
 | 🔗 **Sin cuenta también** | Todo funciona sin iniciar sesión: busca canciones o pega el enlace de una playlist pública u oculta, o de una canción suelta. |
-| 🎮 **Atajos del mando** | Con la rueda abierta sobre la emisora, **R2** pasa a la siguiente, **L2** vuelve a la anterior y **□ Cuadrado** activa o desactiva el aleatorio. El texto cambia al momento. |
+| 🎮 **Atajos del mando** | Con la rueda de radio abierta sobre la emisora (**izquierda de la cruceta** pulsada), **R2** pasa a la siguiente, **L2** vuelve a la anterior, **□ Cuadrado** activa o desactiva el aleatorio y **△ Triángulo** ajusta el volumen (bajo, medio, alto). El texto cambia al momento. La rueda de armas, el maletero y conducir nunca cambian la canción. |
 | 📻 **Radios del juego** | Las radios que encuentras por el mapa también ponen la emisora, con el tema y los controles. |
 | 🔀 **Aleatorio** | Reproduce la playlist en orden aleatorio, sin repetir canciones. Actívalo desde la página o con **□ Cuadrado** en la rueda. **R2** / **L2** siguen ese orden también. |
 | 📱 **App en la pantalla de inicio** | El icono *Miami YTRadio* abre el navegador de la consola con un código QR, para configurarla desde el móvil en segundos. |
@@ -80,6 +80,7 @@ funcione con kstuff. Estos están confirmados:
 | Firmware | Estado | Notas |
 |---|---|---|
 | **10.01** | ✅ Confirmado | |
+| **11.60** | ✅ Confirmado | |
 | **13.20** | ✅ Confirmado | PS5 Pro, kstuff-ng v1.02 |
 | **13.40** | ✅ Confirmado | |
 | **13.60** | ✅ Confirmado | |
@@ -89,10 +90,11 @@ funcione con kstuff. Estos están confirmados:
 > Miami YTRadio funciona por sí solo. Si usas otro mod o parche de radio que añada una emisora personalizada,
 > desactiva esa emisora: los dos usan la misma emisora oculta del juego.
 
-## Compatibilidad con los parches de VI-Patch
+## Compatibilidad con otros mods y parches
 
-Probado con los parches de VI-Patch del Patch Manager (PS Patch System) para la versión 01.002.001, con Miami YTRadio
-v1.0.3 o posterior:
+Desde la v1.0.5, Miami YTRadio busca por sí solo un hueco libre en la memoria del juego, así que puede convivir con
+otros mods que modifican el juego. Probado con los parches de VI-Patch del Patch Manager (PS Patch System) para la
+versión 01.002.001 y con la generación de fotogramas:
 
 | Parche | Estado | Notas |
 |---|---|---|
@@ -101,6 +103,8 @@ v1.0.3 o posterior:
 | **Gyro aim** | ✅ Funciona | Los dos funcionan a la vez. Necesita Miami YTRadio v1.0.3 o posterior: con versiones anteriores la emisora no aparece con este parche activado. |
 | **First person** | ❔ Sin confirmar | En mi consola este parche cierra el juego por sí solo, incluso sin Miami YTRadio, así que no pude probarlos juntos. |
 | **Custom radio** (payload de VI-Patch) | ❌ No combinar | Miami YTRadio usa esa misma emisora oculta y los dos chocan. |
+| **ps5-mvfg** (generación de fotogramas) | ✅ Funciona | Necesita Miami YTRadio **v1.0.5** o posterior. Con versiones anteriores la emisora podía no aparecer o el juego cerrarse. |
+| **Weather fix** + **ps5-mvfg** a la vez | ❌ No combinar | Estos dos chocan entre sí, incluso sin Miami YTRadio (pantalla negra o la consola se apaga). Si usas ps5-mvfg, desactiva el Weather fix y usa en su lugar la opción *Dynamic weather* del menú de ps5-mvfg. |
 | Todos los demás | ❔ Deberían funcionar | Todavía no se han probado en el juego, pero ninguno escribe en las partes del juego que modifica Miami YTRadio. |
 
 ¿Probaste otro parche? Abre un issue contando cómo te fue y se añadirá a esta tabla.
@@ -153,8 +157,11 @@ Tienes tres formas:
 Sube a un vehículo, o ponle los audífonos a tu personaje, y abre la rueda de radio. **La emisora es la última de la rueda.** Desde la página puedes pausar,
 cambiar de canción, activar el aleatorio, ajustar el volumen o elegir un tema de la cola cuando quieras.
 
-Con la rueda abierta sobre la emisora, **R2** / **L2** cambian de canción y **□ Cuadrado** activa o desactiva el
-aleatorio. Puedes pulsar R2 / L2 varias veces seguidas: la rueda muestra cada canción al momento y la música cambia
+Mantén pulsada la **izquierda de la cruceta** para abrir la rueda de radio. Mientras está abierta sobre la emisora,
+**R2** / **L2** cambian de canción y **□ Cuadrado** activa o desactiva el aleatorio. En un vehículo o con audífonos, **△ Triángulo** cambia entre volumen
+bajo, medio y alto (las radios del mapa tienen el control de volumen propio del juego). Al soltar la izquierda, esos
+botones vuelven al juego: cambiar de arma, abrir el maletero o acelerar nunca cambian la canción. Puedes pulsar
+R2 / L2 varias veces seguidas: la rueda muestra cada canción al momento y la música cambia
 medio segundo después de la última pulsación. Lo mismo funciona en las radios que encuentras por el mapa.
 
 <div align="center"><img src="docs/images/web-es.jpg" width="66%" alt="Página de configuración">&nbsp;<img src="docs/images/web-phone-es.jpg" width="23%" alt="Página de configuración en el móvil"></div>
@@ -171,12 +178,15 @@ medio segundo después de la última pulsación. Lo mismo funciona en las radios
 | Problema | Qué probar |
 |---|---|
 | La emisora no aparece en la rueda | Comprueba la versión del juego (01.002.001). Sube a un vehículo y abre la rueda: la emisora es la **última**. Si hace falta, vuelve a enviar el payload. |
+| La emisora no aparece, o el juego se cierra, al usar otros mods (generación de fotogramas, parches del Patch Manager) | Actualiza a Miami YTRadio **v1.0.5** o posterior y revisa la [tabla de compatibilidad](#compatibilidad-con-otros-mods-y-parches). |
+| La canción cambia al cambiar de arma | Actualiza a la **v1.0.5** o posterior: los botones ahora solo funcionan en la rueda de radio. |
 | La página no abre | Usa la dirección exacta de la notificación y comprueba que el móvil o el ordenador están en la misma red que la PS5. |
 | «No se pudo reproducir la canción» | Prueba con otra canción. Si no suena ninguna, puede que YouTube haya cambiado algo por su parte. |
 | Se desordenan las emisoras o los nombres | Si activaste el antiguo título en vivo (`live_label=1` en `/data/vi-ytm/radio/radio.txt`), cámbialo a `live_label=0` y reinicia el juego. Ya no hace falta. |
 
 Los registros están en `/data/vi-ytm/payload.log` (integración con el juego) y `/data/vi-ytm/radio.log` (YouTube y
-reproducción).
+reproducción). Si reportas un problema en un issue, adjunta los dos archivos e indica tu firmware y qué otros mods o
+parches usas.
 
 ## Limitaciones conocidas
 

@@ -1651,6 +1651,7 @@ static int ri_audible(void) {
     if (h != last) { last = h; moved = now; }
     return moved && now - moved <= 300;
 }
+static volatile int g_tt_view;                 /* vi-ytm 1.0.5: 1 radio wheel, 2 a physical radio's view (rc_pad) */
 static int wheel_on_custom(void) {
     static uint32_t ms0; static int64_t t0; static float rate = 1;
     uint32_t ms = 0; uint8_t tf[2] = {0}; int64_t now = now_ms();
@@ -1679,7 +1680,7 @@ static void rc_pad(void) {
     static uint32_t trig; static int trig_n, trig_done, trig_ok, view; static int64_t trig_lock, trig_up, wheel_seen;
     int64_t now = now_ms();
     int w = wheel_on_custom();
-    if (w) { wheel_seen = now; view = w; }
+    if (w) { wheel_seen = now; view = w; g_tt_view = w; }
     /* vi-ytm 1.0.5, issue #10 (console 2026-12-05, pad logged at every skip): the weapon wheel slows time like the radio
        wheel and leaves our station tuned, so L2 / R2 for weapons in one slot (L1 held, 0x4) changed songs; so did R2 for
        gas in the radio wheel's closing animation, and the trunk's weapon menu (L1 held, the physical radio case). The radio
@@ -1712,6 +1713,13 @@ static void rc_pad(void) {
     if ((h & 0x80) && !(g_pad_last & 0x80) && grip && now >= sq_lock && wheel_seen && now - wheel_seen <= 300) {
         player_cmd("shuf"); sq_lock = now + 400;
         lg("Radio: wheel open on Custom: Square: shuffle on / off");
+    }
+    /* vi-ytm 1.0.5: Triangle (0x10) on the radio wheel steps our volume low -> medium -> high, like the game's own volume
+       option on the physical radios. Not on a physical radio's view: there the game's Triangle already sets its volume. */
+    static int64_t tri_lock;
+    if ((h & 0x10) && !(g_pad_last & 0x10) && view == 1 && grip && now >= tri_lock && wheel_seen && now - wheel_seen <= 300) {
+        player_cmd("vstep"); tri_lock = now + 300;
+        lg("Radio: wheel open on Custom: Triangle: volume step");
     }
     g_pad_last = h;
 }
@@ -1989,6 +1997,7 @@ static int ri_label_obj(const char *t) {
 #define TT_N    0x100u
 #define TT_ALT  987654u                          /* our text id: no game text has it; the hook answers it with our objects */
 static volatile int g_tt_shuffle;               /* vi-ytm: shuffle on / off, shown under the artist (main.cpp sets it) */
+static volatile int g_tt_vol = 100;             /* vi-ytm 1.0.5: our volume 0..200 (main.cpp sets it), shown as low / medium / high */
 static uint32_t g_tt_keys[4], g_tt_base; static char g_tt_last[2][TT_N], g_tt_pend[2][TT_N]; static uint64_t g_tt_objv[2], g_tt_entry;
 static uint32_t tt_joaat(const char *s) {
     uint32_t h = 0;
@@ -2042,8 +2051,14 @@ static void ri_tt(void) {
     char shuf[64] = "";                            /* Square on the open wheel turns it on / off (rc_pad) */
     if (g_tt_shuffle >= 0) snprintf(shuf, sizeof shuf, "~INPUT_SCRIPT_RLEFT~ %s~n~",
                                     g_tt_shuffle ? L("Aleatorio: activado", "Shuffle: on") : L("Aleatorio: desactivado", "Shuffle: off"));
-    if (song[0]) snprintf(txt[1], TT_N, "%s~n~ ~n~%s~INPUT_SCRIPT_LT~      %s      |      %s      ~INPUT_SCRIPT_RT~",
-                          art, shuf, L("Anterior", "Previous"), L("Siguiente", "Next"));   /* L2  previous  |  next  R2, each
+    char vol[48] = "";                             /* vi-ytm 1.0.5: Triangle steps our volume low -> medium -> high (rc_pad);
+                                                      not on a physical radio's view, where the game shows its own control */
+    int vv = g_tt_vol;
+    if (g_tt_view != 2) snprintf(vol, sizeof vol, "~n~~INPUT_SCRIPT_RUP~ %s", vv < 55 ? L("Volumen bajo", "Low volume") :
+                                 vv < 85 ? L("Volumen medio", "Medium volume") : L("Volumen alto", "High volume"));
+    { size_t room = TT_N - 1 - 7 - strlen(shuf) - 77 - strlen(vol); if (room < 90) lbl_cut(art, room); }   /* the controls always fit */
+    if (song[0]) snprintf(txt[1], TT_N, "%s~n~ ~n~%s~INPUT_SCRIPT_LT~      %s      |      %s      ~INPUT_SCRIPT_RT~%s",
+                          art, shuf, L("Anterior", "Previous"), L("Siguiente", "Next"), vol);   /* L2  previous  |  next  R2, each
                                                       word centred between its button and the bar (user's layout) */
     else txt[1][0] = 0;
     uint64_t objs[2] = {0, 0};

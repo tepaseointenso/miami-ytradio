@@ -3,6 +3,7 @@ AUDG = 0xE7BB860;
 OUTG = 0xDD42B98;
 GENF = 0x6049F0;
 RIBM = 0xE802C00;
+RIX  = 0xE802C80;
 ENTRY(ri_gen)
 SECTIONS {
   /* own memory block 0xE802800..0xE802C00 */

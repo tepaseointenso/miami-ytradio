@@ -7,6 +7,7 @@
 #include "radio_game.h"
 #include "namehook.h"
 void radio_shuffle_shown(int on){g_tt_shuffle=on?1:0;}   /* the wheel line under the artist (ri_tt) */
+void radio_volume_shown(int v){g_tt_vol=v;}              /* low / medium / high on the same line */
 static pthread_mutex_t radio_mutex=PTHREAD_MUTEX_INITIALIZER;
 static int radio_attached;
 static int name_ready;

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.5 (unreleased)
+
+- 🎮 **Switching weapons no longer changes the song** (#10). L2 / R2 and Square only work on the radio wheel while you
+  hold D-pad left, so the weapon wheel, the trunk and pressing R2 to accelerate as the wheel closes leave the music alone.
+
 ## v1.0.4
 
 - 📻 **Works on the radios in the game world.** The radios you find around the map now play the station with the

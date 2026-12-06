@@ -1560,7 +1560,7 @@ static int wheel_on_custom(void) {
     uint64_t ro = 0, cur = 0, em = 0; uint8_t on = 0;
     if (rc_rd(g_base + 0xDCEC6C0u, &ro, 8) || !ro || rc_rd(ro + 0xF68, &cur, 8) || rc_rd(ro + 0xF90, &em, 8) || rc_rd(ro + 0x1008, &on, 1)) return 0;
     if (cur == g_ri_st && on == 1 && em && rate > 0.04f) return 1;   /* the radio wheel on Custom */
-    return on != 1 && !cur && ri_audible();       /* vi-ytm: a physical radio's view on our station (time held, player radio off) */
+    return on != 1 && !cur && ri_audible() ? 2 : 0;   /* vi-ytm: a physical radio's view on our station (time held, player radio off) */
 }
 static void rc_pad(void) {
     if (!g_game || g_rc_state != 2 || !g_rc_play) { g_pad_last = 0; return; }
@@ -1576,12 +1576,19 @@ static void rc_pad(void) {
        counts if the wheel was open on Custom within the last 300 ms. A press = one trigger held 2 polls OR a quick tap
        (one trigger for 1 poll, then released). After a skip both triggers must be up for 60 ms (analog flicker gave
        prev + next pairs; was 150), plus 100 ms between skips (was 400: fast taps were lost). */
-    static uint32_t trig; static int trig_n, trig_done; static int64_t trig_lock, trig_up, wheel_seen;
+    static uint32_t trig; static int trig_n, trig_done, trig_ok, view; static int64_t trig_lock, trig_up, wheel_seen;
     int64_t now = now_ms();
-    if (wheel_on_custom()) wheel_seen = now;
+    int w = wheel_on_custom();
+    if (w) { wheel_seen = now; view = w; }
+    /* vi-ytm 1.0.5, issue #10 (console 2026-12-05, pad logged at every skip): the weapon wheel slows time like the radio
+       wheel and leaves our station tuned, so L2 / R2 for weapons in one slot (L1 held, 0x4) changed songs; so did R2 for
+       gas in the radio wheel's closing animation, and the trunk's weapon menu (L1 held, the physical radio case). The radio
+       wheel is held open with D-pad left (0x8000, held at every real skip): there a press counts only with left held. A
+       physical radio's view: never with L1 held. Decided while the trigger is down, kept for a quick tap's release. */
+    int grip = view == 1 ? (h & 0x8000) != 0 : !(h & 0x4);
     uint32_t t = h & 3; int fire = 0; uint32_t which = 0;
     if (t == 1 || t == 2) {
-        if (t == trig) trig_n++; else { trig = t; trig_n = 1; }
+        if (t == trig) { trig_n++; trig_ok = trig_ok && grip; } else { trig = t; trig_n = 1; trig_ok = grip; }
         trig_up = 0;
         if (trig_n == 2 && !trig_done) { fire = 1; which = t; }
     } else {
@@ -1589,7 +1596,7 @@ static void rc_pad(void) {
         if (!t) { if (!trig_up) trig_up = now; if (now - trig_up >= 60) trig_done = 0; } else trig_up = 0;   /* vi-ytm: was 150 (fast taps lost) */
         trig = 0; trig_n = 0;
     }
-    if (fire && now >= trig_lock && wheel_seen && now - wheel_seen <= 300) {
+    if (fire && trig_ok && now >= trig_lock && wheel_seen && now - wheel_seen <= 300) {
         int r2 = which == 2;
         /* vi-ytm, console 2026-12-04: the game crashed (heap corruption in its own malloc, CE-108255-1) when our audio
            switched within a moment of an R2 press on the open wheel; R2 alone or a switch alone (web / API, wheel open)
@@ -1602,7 +1609,7 @@ static void rc_pad(void) {
     /* vi-ytm 1.0.4: Square (0x80, the pad's bit order: L2 R2 L1 R1 Triangle Circle Cross Square ... L3 0x200 ... Left
        0x8000) on the open wheel turns shuffle on / off; one toggle per press (was Triangle 0x10: user's choice) */
     static int64_t sq_lock;
-    if ((h & 0x80) && !(g_pad_last & 0x80) && now >= sq_lock && wheel_seen && now - wheel_seen <= 300) {
+    if ((h & 0x80) && !(g_pad_last & 0x80) && grip && now >= sq_lock && wheel_seen && now - wheel_seen <= 300) {
         player_cmd("shuf"); sq_lock = now + 400;
         lg("Radio: wheel open on Custom: Square: shuffle on / off");
     }

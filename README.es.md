@@ -51,7 +51,7 @@ también una mejor calidad de sonido.
 
 | | |
 |---|---|
-| 📻 **Emisora propia** | La última de la rueda, con el nombre de la playlist que suena, y su icono es la portada de esa playlist (o la imagen de la emisora GTA). Como las emisoras del juego, la rueda muestra el tema y el artista bajo el nombre de la playlist, y los controles. |
+| 📻 **Emisora propia** | La última de la rueda, con el nombre de la playlist que suena, y su icono es la portada de esa playlist (o del podcast, o la imagen de la emisora GTA). Como las emisoras del juego, la rueda muestra el tema y el artista bajo el nombre de la playlist, y los controles. |
 | 🔐 **Tu cuenta de YouTube** *(opcional)* | Inicio de sesión con código de TV, sin contraseñas ni cookies. Tus playlists, también las privadas y «Música que me gusta», aparecen en la página. En un futuro quizá permita también una mejor calidad de sonido. |
 | 🔎 **Búsqueda de canciones** | Busca una canción o un artista y tócala: suena al momento y después la radio sigue con tu playlist. |
 | 🔗 **Sin cuenta también** | Todo funciona sin iniciar sesión: busca canciones o pega el enlace de una playlist pública u oculta, o de una canción suelta. |
@@ -59,6 +59,7 @@ también una mejor calidad de sonido.
 | 📻 **Radios del juego** | Las radios que encuentras por el mapa también ponen la emisora, con el tema y los controles. |
 | 🔀 **Aleatorio** | Reproduce la playlist en orden aleatorio, sin repetir canciones. Actívalo desde la página o con **□ Cuadrado** en la rueda. **R2** / **L2** siguen ese orden también. En una emisora de GTA, reproduce sus canciones en orden aleatorio. |
 | 🎙️ **Radios de otros juegos** | Todas las emisoras de todos los GTA, de III a V (105 de 8 juegos, con Liberty City Stories, Vice City Stories y Chinatown Wars, con las habladas y las de GTA Online), con sus locutores y anuncios, a un toque en la página: las más conocidas en una fila al principio de *¿Qué quieres escuchar?*, con chips para filtrarla por juego, y todas en la pestaña *GTA Radios*. Son grabaciones publicadas en YouTube, y la rueda y la página muestran la canción que suena en cada momento dentro de la emisora. |
+| 🎧 **Podcasts** | Busca un podcast en la pestaña *Podcasts*, o pega el enlace de un podcast de YouTube Music, y suena como una emisora: su portada en la rueda, el episodio bajo el nombre del podcast, y **R2** / **L2** (o *Siguiente* / *Anterior* en la página) pasan al episodio siguiente / anterior. La cola muestra los episodios, y la radio recuerda el episodio por el que ibas. |
 | ♾️ **Radio sin fin** | Al acabar la cola, la radio sigue con canciones parecidas (u otras emisoras, si sonaba una emisora) en vez de volver a empezar. Se puede desactivar en la página. |
 | ♥ **Me gusta** | Mantén **□ Cuadrado** en la rueda, o toca el corazón en la página, para añadir la canción a tu «Música que me gusta» (necesita tu cuenta). |
 | 📋 **Cola e historial** | La cola siempre a la vista en la página (al lado de todo en el ordenador, justo después de «Sonando ahora» en el móvil), con la canción que suena y la siguiente marcadas y un buscador para playlists largas. Sube o baja canciones, quítalas, pon un resultado de búsqueda a continuación y mira las últimas 50 canciones que sonaron. |
@@ -155,7 +156,8 @@ Tienes tres formas:
 |---|---|
 | **Mis playlists** | Pulsa **Conectar con YouTube**, abre en el móvil la dirección que aparece, escribe el código y acepta. Aparecen tus playlists; toca una para que suene. |
 | **Buscar** | Escribe una canción o un artista y toca un resultado. Suena al momento y después la radio vuelve a tu playlist. |
-| **Pegar enlace** | Pega un enlace de YouTube o YouTube Music a una playlist o una canción y pulsa **Reproducir**. |
+| **Podcasts** | Busca un podcast y tócalo. Empieza por el principio de su lista (normalmente el episodio más reciente); **R2** o *Siguiente* pasan al siguiente. |
+| **Pegar enlace** | Pega un enlace de YouTube o YouTube Music a una playlist, un podcast o una canción y pulsa **Reproducir**. |
 
 ### 3. Escúchala en el juego
 
@@ -180,6 +182,11 @@ emisora empieza «en directo», en la canción que estaría sonando en ese momen
 Con una de **tus playlists de YouTube** sonando, mantener R2 / L2 funciona igual: pasa a la playlist siguiente /
 anterior de tu cuenta, en el orden en que la página las muestra en *Mis playlists* (hace falta haber iniciado sesión).
 Los mixes personales de YouTube no se pueden abrir desde la radio, así que se saltan.
+
+Con un **podcast** sonando, **R2** / **L2** pasan al episodio siguiente / anterior, y la rueda muestra la portada del
+podcast, su nombre y el episodio.
+
+<div align="center"><img src="docs/images/podcast-es.jpg" width="80%" alt="Un podcast en la rueda de radio: su portada, el episodio, aleatorio y L2 / R2"></div>
 
 En la página web, la **línea de tiempo de la canción** muestra por dónde va; arrástrala para adelantar o retroceder. En
 una emisora GTA abarca la canción que suena dentro de la emisora.
@@ -216,7 +223,10 @@ parches usas.
 - De las playlists largas se cargan hasta unas 1500 canciones con cuenta (1000 sin ella). La música empieza con la
   primera página.
 - Los mixes de artista de YouTube Music no se pueden cargar.
-- Los directos y los vídeos de más de 20 minutos no salen en la búsqueda.
+- Los directos y los vídeos de más de 20 minutos no salen en la búsqueda de canciones (los episodios de podcast suenan
+  duren lo que duren).
+- Sin cuenta, de un podcast largo puede que solo se carguen unos 100 de sus episodios más recientes (con cuenta, cientos). Los podcasts que YouTube Music toma de
+  una fuente externa (RSS) pueden no sonar.
 - Al reiniciar el payload se conserva la canción, pero empieza desde el principio.
 
 ## Compilar desde el código

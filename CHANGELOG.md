@@ -1,5 +1,22 @@
 # Changelog
 
+## v2.0
+
+### 🎧 Podcasts
+
+- **Podcasts play like a station.** A new *Podcasts* tab on the page searches YouTube Music podcasts; tap one and it
+  plays on the radio. A YouTube Music podcast link (or a playlist of its episodes) pasted in *Paste a link* works too.
+- 🖼️ **The podcast's cover on the wheel**, with the podcast's name and the episode playing under it.
+- ⏭️ **R2 / L2 change episode**, on the wheel and with *Next* / *Previous* on the page. With shuffle off the episodes
+  play in order; with it on, R2 picks a random one.
+- 📋 **The queue lists the episodes** ("20 episodes" instead of "20 songs"), and the radio remembers the episode you
+  were on after restarting the game.
+
+### 🛠️ Fixes
+
+- 🖼️ **The station's picture comes back after the game restarts** (or reloads, for example after changing the game's
+  language): the wheel showed the default icon until you changed station.
+
 ## v1.0.6
 
 ### 📻 On the radio wheel

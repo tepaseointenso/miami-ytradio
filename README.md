@@ -50,7 +50,7 @@ better sound quality.
 
 | | |
 |---|---|
-| 📻 **A station of its own** | The last station on the wheel, named after the playlist that is playing, and its icon is the cover of that playlist (or the picture of the GTA station). Like the game's own stations, the wheel shows the song and the artist under the playlist name, plus the controls. |
+| 📻 **A station of its own** | The last station on the wheel, named after the playlist that is playing, and its icon is the cover of that playlist (or of the podcast, or the picture of the GTA station). Like the game's own stations, the wheel shows the song and the artist under the playlist name, plus the controls. |
 | 🔐 **Your YouTube account** *(optional)* | Sign in with a TV code, with no passwords or cookies. Your playlists, private ones and "Liked music" included, appear on the page. In the future it may also allow better sound quality. |
 | 🔎 **Song search** | Search for a song or an artist and tap it: it plays right away, then the radio carries on with your playlist. |
 | 🔗 **No account needed** | Everything works without signing in: search for songs, or paste a link to a public or unlisted playlist, or to a single song. |
@@ -58,6 +58,7 @@ better sound quality.
 | 📻 **Radios in the game world** | The radios you find around the map play the station too, with the song and the controls. |
 | 🔀 **Shuffle** | Plays the playlist in random order, with no repeats. Turn it on from the page or with **□ Square** on the wheel. **R2** / **L2** follow that order too. On a GTA station, it plays the station's songs in random order. |
 | 🎙️ **Stations from other games** | Every radio station of every GTA from III to V (105 across 8 games, Liberty City Stories, Vice City Stories and Chinatown Wars included, talk stations and GTA Online ones included), with their DJs and ads, one tap away on the page: the best known are in a row at the top of *What do you want to hear?*, with chips to filter it by game, and the *GTA Radios* tab has all of them. They come from recordings published on YouTube, and the wheel and the page show the real song playing inside each station. |
+| 🎧 **Podcasts** | Search for a podcast in the *Podcasts* tab, or paste a YouTube Music podcast link, and it plays like a station: its cover on the wheel, the episode under the podcast's name, and **R2** / **L2** (or *Next* / *Previous* on the page) move to the next / previous episode. The queue lists the episodes, and the radio remembers the episode you were on. |
 | ♾️ **Endless radio** | When the queue ends, the radio carries on with similar songs (or other stations, if a station was playing) instead of starting over. Can be turned off on the page. |
 | ♥ **Like** | Hold **□ Square** on the wheel, or tap the heart on the page, to add the song to your Liked Music (needs your account). |
 | 📋 **Queue and history** | The queue is always in view on the page (beside everything else on a computer, right after "Now playing" on a phone), with the song playing and the next one marked and a search box for long playlists. Move songs up or down, remove them, add a search result to play next, and see the last 50 songs played. |
@@ -154,7 +155,8 @@ Use any of these:
 |---|---|
 | **My playlists** | Press **Connect with YouTube**, open the address shown on your phone, enter the code and allow access. Your playlists appear; tap one to play it. |
 | **Search** | Type a song or an artist and tap a result. It plays now, then the radio goes back to your playlist. |
-| **Paste a link** | Paste a YouTube or YouTube Music link to a playlist or a song and press **Play**. |
+| **Podcasts** | Search for a podcast and tap it. It starts at the top of its list (usually the newest episode); **R2** or *Next* moves to the following one. |
+| **Paste a link** | Paste a YouTube or YouTube Music link to a playlist, a podcast or a song and press **Play**. |
 
 ### 3. Listen in the game
 
@@ -178,6 +180,11 @@ in the song that would be on the air at that moment, like tuning in a real radio
 With one of **your YouTube playlists** playing, holding R2 / L2 works the same way: it moves to the next / previous
 playlist of your account, in the order the page's *My playlists* shows them (you need to be signed in). YouTube's
 personal mixes can't be opened by the radio, so they are skipped.
+
+With a **podcast** playing, **R2** / **L2** move to the next / previous episode, and the wheel shows the podcast's
+cover, its name and the episode.
+
+<div align="center"><img src="docs/images/podcast-en.jpg" width="80%" alt="A podcast on the radio wheel: its cover, the episode, shuffle and L2 / R2"></div>
 
 On the web page, the **song's timeline** shows where it is; drag it to skip ahead or go back. On a GTA station it covers
 the song playing inside the station.
@@ -212,7 +219,10 @@ When you report a problem in an issue, attach both files and say your firmware a
 - Only one game version is supported, because the payload uses that version's memory addresses.
 - Long playlists load up to about 1,500 songs with an account (1,000 without one). Music starts with the first page.
 - YouTube Music artist mixes can't be loaded.
-- Live streams and videos longer than 20 minutes are left out of search results.
+- Live streams and videos longer than 20 minutes are left out of song search results (podcast episodes play whatever
+  their length).
+- Without an account, a long podcast may load only about its 100 newest episodes (with one, hundreds). Podcasts that YouTube Music only takes from an
+  outside feed (RSS) may not play.
 - After restarting the payload, the current song is kept, but it starts from the beginning.
 
 ## Building from source

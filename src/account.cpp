@@ -169,3 +169,38 @@ std::string public_playlist_name(const std::string &id){
  if(name.empty()){t=yyjson_get_str(path(root,{"microformat","microformatDataRenderer","title"}));if(t)name=t;}
  yyjson_doc_free(d);return name;
 }
+/* vi-ytm 2.0: podcasts. YouTube Music opens a podcast as the page MPSP<playlist id>; it answers only for podcasts (a
+   music playlist gets an error), with the podcast's name and its square cover. Read anonymously (WEB_REMIX). */
+namespace {
+constexpr const char *kRemixBrowse="https://music.youtube.com/youtubei/v1/browse?prettyPrint=false";
+constexpr const char *kRemixSearch="https://music.youtube.com/youtubei/v1/search?prettyPrint=false";
+std::string remix_body(const std::string &tail){return "{\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"1.20260114.01.00\",\"hl\":\""+std::string(L("es","en"))+"\",\"gl\":\"ES\"}},"+tail+"}";}
+yt::http::Response remix_post(const char *url,const std::string &tail){return yt::http::post_json(url,{{"Content-Type","application/json"},{"User-Agent",kWebUa},{"Origin","https://music.youtube.com"},{"Referer","https://music.youtube.com/"}},remix_body(tail),10);}
+std::string biggest(yyjson_val *thumbs){std::string url;long best=-1;size_t i,n;yyjson_val *x;yyjson_arr_foreach(thumbs,i,n,x){const char *u=yyjson_get_str(yyjson_obj_get(x,"url"));long w=(long)yyjson_get_num(yyjson_obj_get(x,"width"));if(u&&w>best){best=w;url=u;}}
+ if(url.rfind("//",0)==0)url="https:"+url;return url.rfind("https://",0)==0?url:std::string();}
+}
+bool podcast_info(const std::string &id,std::string &name,std::string &cover){
+ name.clear();cover.clear();if(id.empty()||id.size()>160)return false;
+ auto r=remix_post(kRemixBrowse,"\"browseId\":\"MPSP"+esc(id)+"\"");if(!r.http_ok())return false;
+ yyjson_doc *d=yyjson_read(r.body.data(),r.body.size(),0);if(!d)return false;yyjson_val *root=yyjson_doc_get_root(d);
+ if(!yyjson_obj_get(root,"error")){yyjson_val *mf=path(root,{"microformat","microformatDataRenderer"});
+  cover=biggest(path(mf,{"thumbnail","thumbnails"}));const char *t=yyjson_get_str(yyjson_obj_get(mf,"title"));if(t)name=t;
+  if(cover.empty()||name.empty()){std::vector<yyjson_val*> h;collect(root,"musicResponsiveHeaderRenderer",h);
+   if(!h.empty()){if(name.empty())name=text(yyjson_obj_get(h[0],"title"));if(cover.empty())cover=biggest(path(h[0],{"thumbnail","musicThumbnailRenderer","thumbnail","thumbnails"}));}}}
+ yyjson_doc_free(d);return !cover.empty()||!name.empty();
+}
+std::vector<Found> podcast_search(const std::string &q,std::string &error){
+ std::vector<Found> out;error.clear();
+ /* the "Podcasts" filter of YouTube Music search */
+ auto r=remix_post(kRemixSearch,"\"query\":\""+esc(q)+"\",\"params\":\"EgWKAQJQAWoKEAMQBBAJEAoQBQ%3D%3D\"");
+ if(!r.http_ok()){error=std::string(L("YouTube respondió ","YouTube answered "))+std::to_string(r.status);return out;}
+ yyjson_doc *d=yyjson_read(r.body.data(),r.body.size(),0);if(!d){error=L("Respuesta de YouTube no válida","Invalid answer from YouTube");return out;}
+ std::vector<yyjson_val*> items;collect(yyjson_doc_get_root(d),"musicResponsiveListItemRenderer",items);std::set<std::string> seen;
+ for(auto *it:items){const char *b=yyjson_get_str(path(it,{"navigationEndpoint","browseEndpoint","browseId"}));if(!b||strncmp(b,"MPSP",4))continue;
+  std::string id=b+4;if(id.empty()||!seen.insert(id).second)continue;
+  yyjson_val *cols=yyjson_obj_get(it,"flexColumns");std::string title=text(path(yyjson_arr_get(cols,0),{"musicResponsiveListItemFlexColumnRenderer","text"}));
+  std::string by=text(path(yyjson_arr_get(cols,1),{"musicResponsiveListItemFlexColumnRenderer","text"}));
+  out.push_back({id,title,by,biggest(path(it,{"thumbnail","musicThumbnailRenderer","thumbnail","thumbnails"}))});if(out.size()>=20)break;}
+ yyjson_doc_free(d);if(out.empty())error=L("Sin resultados","No results");
+ yt::log::line("podcast search \"%s\": %zu podcasts",q.c_str(),out.size());return out;
+}

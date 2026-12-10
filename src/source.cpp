@@ -18,7 +18,11 @@
 #include <cstring>
 std::string source_id(const std::string &v,const std::string &key){
  std::string s=v;if(v.find("://")!=std::string::npos){auto start=v.find("://")+3;auto end=v.find('/',start);std::string host=v.substr(start,end-start);if(host!="music.youtube.com"&&host!="www.youtube.com"&&host!="youtube.com"&&host!="youtu.be")return {};
-  auto q=v.find(key+"=");if(q!=std::string::npos){q+=key.size()+1;s=v.substr(q,v.find_first_of("&#",q)-q);}else if(key=="v"&&host=="youtu.be"&&end!=std::string::npos)s=v.substr(end+1,v.find_first_of("?#",end+1)-end-1);else return {};
+  auto q=v.find(key+"=");std::string p=end==std::string::npos?std::string():v.substr(end,v.find_first_of("?#",end)-end);
+  if(q!=std::string::npos){q+=key.size()+1;s=v.substr(q,v.find_first_of("&#",q)-q);}else if(key=="v"&&host=="youtu.be"&&end!=std::string::npos)s=v.substr(end+1,v.find_first_of("?#",end+1)-end-1);
+  /* vi-ytm 2.0: a podcast's page (music.youtube.com/browse/MPSP<list>, or VL<list>) and one episode's (/podcast/<video>) */
+  else if(key=="list"&&(p.rfind("/browse/MPSP",0)==0||p.rfind("/browse/VL",0)==0))s=p.substr(p[8]=='M'?12:10);
+  else if(key=="v"&&p.rfind("/podcast/",0)==0)s=p.substr(9);else return {};
  }
  if(s.empty()||s.size()>160)return {};for(unsigned char c:s)if(!isalnum(c)&&c!='_'&&c!='-')return {};return s;
 }

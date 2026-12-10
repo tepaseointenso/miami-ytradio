@@ -25,3 +25,7 @@ bool account_playlist(const std::string &token,const std::string &id,std::string
                       const std::function<bool(const std::vector<Track>&)> &page);
 // the title of a public playlist, read anonymously (WEB); empty when not found
 std::string public_playlist_name(const std::string &id);
+// vi-ytm 2.0: a podcast (its playlist id): true with its name and square cover when YouTube Music has it as a podcast
+bool podcast_info(const std::string &id,std::string &name,std::string &cover);
+// podcasts YouTube Music finds for a search (id = the podcast's playlist id, artist = who makes it, thumb = cover)
+std::vector<Found> podcast_search(const std::string &query,std::string &error);

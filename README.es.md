@@ -179,6 +179,7 @@ emisora empieza «en directo», en la canción que estaría sonando en ese momen
 
 Con una de **tus playlists de YouTube** sonando, mantener R2 / L2 funciona igual: pasa a la playlist siguiente /
 anterior de tu cuenta, en el orden en que la página las muestra en *Mis playlists* (hace falta haber iniciado sesión).
+Los mixes personales de YouTube no se pueden abrir desde la radio, así que se saltan.
 
 En la página web, la **línea de tiempo de la canción** muestra por dónde va; arrástrala para adelantar o retroceder. En
 una emisora GTA abarca la canción que suena dentro de la emisora.

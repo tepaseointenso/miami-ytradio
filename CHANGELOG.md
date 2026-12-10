@@ -10,7 +10,11 @@
   song really playing inside the station at each moment. On the wheel, a tap of R2 / L2 changes the song inside the
   station and holding R2 / L2 changes the station; each station starts "live", like tuning in a real radio.
 - 🔁 **Holding R2 / L2 on your playlists too.** With one of your YouTube playlists playing, holding R2 / L2 moves to
-  the next / previous playlist of your account, just like it changes station on a GTA station.
+  the next / previous playlist of your account, just like it changes station on a GTA station. One station or
+  playlist per hold; while you choose, the wheel shows its name at once and "Loading…" until it plays. Playlists YouTube
+  won't open (its personal mixes) are skipped.
+- 🏷️ **The station name stays up to date.** Loading a playlist from the page now shows its name the next time you open
+  the wheel, without having to close and open it again.
 - ⏱️ **Song timeline on the page.** See where the song is and drag to skip ahead or go back.
 - ♾️ **Endless radio.** When the queue ends, the radio carries on with similar songs (or other stations) instead of
   starting over. It can be turned off on the page.

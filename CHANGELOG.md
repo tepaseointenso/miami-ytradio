@@ -27,7 +27,7 @@
   "Now playing". The song playing and the next one are marked, it follows the song by itself, and it can be searched
   (handy in long playlists). "Now playing" also shows what comes next, and loading a playlist shows it is on its way.
 - 🎙️ **GTA stations up front.** A row of well-known GTA stations now opens the "What do you want to hear?" card:
-  tap one to tune in, or *See all* for every station of each game.
+  chips filter it by game, tap a station to tune in, or *See all* for the full list.
 - ⏱️ **Song timeline.** See where the song is and drag to skip ahead or go back.
 - 🔀 **Queue and history.** Move songs up or down, remove them, put a search result next, and see the last 50 songs.
 - ♾️ **Endless radio.** When the queue ends, the radio carries on with similar songs (or other stations) instead of

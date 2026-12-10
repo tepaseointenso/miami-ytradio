@@ -2333,6 +2333,11 @@ static void lv_tick(void) {
         if (!strcmp(g_lbl_last, g_lv.done_for)) { g_lv_req = 0; return; }
         int idx = lv_stations(st, &wheel);
         if (idx < 0 || rc_rd(q.ring + (uint64_t)((q.head + q.cap - 1) % q.cap) * sizeof last, &last, sizeof last)) { g_lv_req = 0; return; }
+        /* vi-ytm 1.0.6 (console 2026-12-10): holding R2 / L2 makes the wheel add an event of its own (b841988c) after the
+           last selection, so the newest event is not a selection and the hop was dropped (the name changed only on the
+           next open). The newest radio selection, looked for further back, is what says the wheel is on Custom. */
+        for (uint32_t back = 2; last.id != LV_SELECT && back <= q.cap && back <= 16; back++)
+            if (rc_rd(q.ring + (uint64_t)((q.head + q.cap - back) % q.cap) * sizeof last, &last, sizeof last)) { g_lv_req = 0; return; }
         if (last.id != LV_SELECT || (uint32_t)last.list != LV_LIST || last.index != (uint32_t)idx) {
             lg("Radio live label: wheel's last event %08x idx %u list %016llx is not Custom (%d): no hop",
                last.id, last.index, (unsigned long long)last.list, idx);

@@ -184,7 +184,7 @@ let loaded=false,current='';
 async function playlists(){let box=$('playlists');box.textContent=t('loadingPl');try{let r=await(await fetch('/api/account/playlists',{cache:'no-store'})).json();box.replaceChildren();if(r.error)$('accError').textContent=r.error;
  if(!r.playlists.length)box.textContent=t('emptyPl');
  r.playlists.forEach(p=>{let d=document.createElement('div');d.className='tile';d.dataset.id=p.id;let img=document.createElement('img');img.loading='lazy';img.referrerPolicy='no-referrer';if(p.thumb)img.src=p.thumb;let b=document.createElement('b');b.textContent=p.title;let s=document.createElement('span');s.textContent=p.subtitle;let g=document.createElement('i');g.className='badge hidden';g.textContent=t('playing');d.append(img,g,b,s);
-  d.onclick=()=>post('/api/load',{url:'https://music.youtube.com/playlist?list='+encodeURIComponent(p.id),name:p.title}).catch(fail);box.appendChild(d);});mark();loaded=true;}catch(e){box.textContent=t('noPl');}}
+  d.onclick=()=>post('/api/load',{url:'https://music.youtube.com/playlist?list='+encodeURIComponent(p.id),name:p.title,cover:p.thumb||''}).catch(fail);box.appendChild(d);});mark();loaded=true;}catch(e){box.textContent=t('noPl');}}
 $('refresh').onclick=playlists;
 function mark(){document.querySelectorAll('.tile').forEach(d=>{let on=current.includes('list='+d.dataset.id);d.classList.toggle('active',on);d.querySelector('.badge').classList.toggle('hidden',!on);});}
 const PLAY='<path d="M8 5v14l11-7z"/>',PAUSE='<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';

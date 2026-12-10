@@ -7,6 +7,7 @@
 #include "web_ui.h"
 #include "bg_jpg.h"
 #include "stations.h"
+#include "cover.h"
 #include "yt/log.hpp"
 #include "third_party/yyjson/yyjson.h"
 #include <curl/curl.h>
@@ -54,6 +55,7 @@ static std::string resume_id_;static unsigned long long resume_frames_=0;
 /* vi-ytm 1.0.6: a full radio station recording (GTA Radios tab, stations.h): the song really playing inside it, from
    the video's tracklist and the position (it keeps counting while nobody listens); wheel, web page and notification */
 static std::string live_title_,live_artist_;
+static std::string cover_;   /* vi-ytm 1.0.6: the loaded playlist's cover (from the page), for the wheel icon */
 static const StationList *station_of(const std::string &id){for(const auto &st:STATIONS)if(id==st.id)return &st;return nullptr;}
 static int station_song_at(const StationList *l,unsigned sec){int k=-1;for(unsigned i=0;i<l->n&&l->songs[i].sec<=sec;i++)k=(int)i;return k;}
 /* R2 / L2 on the wheel: the selection and its name change at once, the audio 0.5 s after the last press (switch_at_, steady
@@ -78,8 +80,8 @@ static size_t step_locked(size_t i,int dir){
 static void wait_ms(int ms){std::this_thread::sleep_for(std::chrono::milliseconds(ms));}
 static std::string quote(const std::string&s){std::string o="\"";const char*h="0123456789abcdef";for(unsigned char c:s){if(c=='"'||c=='\\'){o+='\\';o+=c;}else if(c<32){o+="\\u00";o+=h[c>>4];o+=h[c&15];}else o+=c;}return o+'"';}
 static std::string string_get(yyjson_val *v,const char*k){auto*x=yyjson_obj_get(v,k);const char*s=yyjson_get_str(x);return s?s:"";}
-static void save_locked(){std::string s="{\"url\":"+quote(url_)+",\"volume\":"+std::to_string(volume_)+",\"index\":"+std::to_string(index_)+",\"track\":"+quote(index_<queue_.size()?queue_[index_].id:std::string())+",\"name\":"+quote(name_)+",\"shuffle\":"+(shuffle_?"true":"false")+",\"endless\":"+(endless_?"true":"false")+",\"notify\":"+(notify_?"true":"false")+",\"pos\":"+std::to_string(play_frames_.load()/48000)+"}";FILE*f=fopen("/data/vi-ytm/settings.json.tmp","w");if(f){bool ok=fwrite(s.data(),1,s.size(),f)==s.size();if(fclose(f))ok=false;if(ok)rename("/data/vi-ytm/settings.json.tmp","/data/vi-ytm/settings.json");}}
-static void load_settings(){FILE*f=fopen("/data/vi-ytm/settings.json","r");if(!f)return;char b[4096];size_t n=fread(b,1,sizeof b,f);fclose(f);yyjson_doc*d=yyjson_read(b,n,0);if(!d)return;auto*r=yyjson_doc_get_root(d);pending_=string_get(r,"url");auto*v=yyjson_obj_get(r,"volume");if(yyjson_is_int(v))volume_=std::max(0,std::min(200,(int)yyjson_get_int(v)));radio_volume_shown(volume_);auto*ix=yyjson_obj_get(r,"index");if(yyjson_is_int(ix)&&yyjson_get_int(ix)>=0)saved_index_=(size_t)yyjson_get_int(ix);saved_track_=string_get(r,"track");name_=string_get(r,"name");shuffle_=yyjson_get_bool(yyjson_obj_get(r,"shuffle"));radio_shuffle_shown(shuffle_);auto*en=yyjson_obj_get(r,"endless");if(yyjson_is_bool(en))endless_=yyjson_get_bool(en);notify_=yyjson_get_bool(yyjson_obj_get(r,"notify"));
+static void save_locked(){std::string s="{\"url\":"+quote(url_)+",\"cover\":"+quote(cover_)+",\"volume\":"+std::to_string(volume_)+",\"index\":"+std::to_string(index_)+",\"track\":"+quote(index_<queue_.size()?queue_[index_].id:std::string())+",\"name\":"+quote(name_)+",\"shuffle\":"+(shuffle_?"true":"false")+",\"endless\":"+(endless_?"true":"false")+",\"notify\":"+(notify_?"true":"false")+",\"pos\":"+std::to_string(play_frames_.load()/48000)+"}";FILE*f=fopen("/data/vi-ytm/settings.json.tmp","w");if(f){bool ok=fwrite(s.data(),1,s.size(),f)==s.size();if(fclose(f))ok=false;if(ok)rename("/data/vi-ytm/settings.json.tmp","/data/vi-ytm/settings.json");}}
+static void load_settings(){FILE*f=fopen("/data/vi-ytm/settings.json","r");if(!f)return;char b[4096];size_t n=fread(b,1,sizeof b,f);fclose(f);yyjson_doc*d=yyjson_read(b,n,0);if(!d)return;auto*r=yyjson_doc_get_root(d);pending_=string_get(r,"url");auto*v=yyjson_obj_get(r,"volume");if(yyjson_is_int(v))volume_=std::max(0,std::min(200,(int)yyjson_get_int(v)));radio_volume_shown(volume_);auto*ix=yyjson_obj_get(r,"index");if(yyjson_is_int(ix)&&yyjson_get_int(ix)>=0)saved_index_=(size_t)yyjson_get_int(ix);saved_track_=string_get(r,"track");name_=string_get(r,"name");cover_=string_get(r,"cover");shuffle_=yyjson_get_bool(yyjson_obj_get(r,"shuffle"));radio_shuffle_shown(shuffle_);auto*en=yyjson_obj_get(r,"endless");if(yyjson_is_bool(en))endless_=yyjson_get_bool(en);notify_=yyjson_get_bool(yyjson_obj_get(r,"notify"));
  auto*ps=yyjson_obj_get(r,"pos");if(yyjson_is_int(ps)&&yyjson_get_int(ps)>0&&!saved_track_.empty()){resume_id_=saved_track_;resume_frames_=(unsigned long long)yyjson_get_int(ps)*48000;}yyjson_doc_free(d);radio_station_name(name_.c_str());}
 /* a song in memory, or a long recording streaming in pieces (source.h, Remote) */
 static bool decode_song(Song &song,const PcmSink &sink,std::string &error,double start_s,double *at){
@@ -98,7 +100,7 @@ static void station_live_locked(const StationList *st){
  resume_id_=st->id;resume_frames_=(unsigned long long)(k>0?st->songs[k].sec:0)*48000;
 }
 static void station_load_locked(const StationList *st){
- pending_=std::string("https://www.youtube.com/watch?v=")+st->id;pending_name_=st->name;generation++;station_live_locked(st);live_title_.clear();live_artist_.clear();
+ pending_=std::string("https://www.youtube.com/watch?v=")+st->id;pending_name_=st->name;cover_.clear();generation++;station_live_locked(st);live_title_.clear();live_artist_.clear();
 }
 static void wheel_step(int dir){
  Track t;std::string pt,pa;
@@ -266,6 +268,24 @@ static void player(){
   if(failed)skip_or_stop(idx,epoch,error,L("Error de audio","Audio error"));
  }
 }
+/* vi-ytm 1.0.6: the wheel icon follows what plays: a GTA station's picture, else the playlist's cover (the page sends
+   it; YouTube's own default for a playlist is its first song's picture, used when there is none), else Miami YT.
+   Pictures are decoded here and made into textures once per game (radio_icon_set). */
+static void icon_worker(){
+ std::string last;
+ for(;;){wait_ms(700);
+  std::string key,url,alt;
+  {std::lock_guard<std::mutex> lock(mutex_);
+   if(index_<queue_.size()&&station_of(queue_[index_].id)){key="st:"+queue_[index_].id;url="https://i.ytimg.com/vi/"+queue_[index_].id+"/hqdefault.jpg";}
+   else if(!url_.empty()&&!queue_.empty()){key="pl:"+url_;url=cover_;alt="https://i.ytimg.com/vi/"+queue_[0].id+"/hqdefault.jpg";}
+   else key="default";}
+  if(key==last)continue;last=key;
+  if(key=="default"){radio_icon_set("default",nullptr);continue;}
+  std::vector<unsigned char> rgba;
+  if((!url.empty()&&cover_from_url(url,rgba))||(!alt.empty()&&cover_from_url(url=alt,rgba))){radio_icon_set(key.c_str(),rgba.data());yt::log::line("icon: %s from %s",key.c_str(),url.c_str());}
+  else{yt::log::line("icon: %s: no picture from %s: Miami YT",key.c_str(),url.c_str());radio_icon_set("default",nullptr);}
+ }
+}
 static std::string lan_ip();
 static int bind_socket(int type,int port,bool loopback){int fd=socket(AF_INET,type,0);if(fd<0)return -1;int one=1;if(type==SOCK_STREAM)setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&one,sizeof one);sockaddr_in a{};a.sin_family=AF_INET;a.sin_port=htons(port);a.sin_addr.s_addr=htonl(loopback?INADDR_LOOPBACK:INADDR_ANY);if(bind(fd,(sockaddr*)&a,sizeof a)){close(fd);return -1;}return fd;}
 static bool send_all(int fd,const std::string&s){size_t p=0;while(p<s.size()){ssize_t n=send(fd,s.data()+p,s.size()-p,MSG_NOSIGNAL);if(n<=0)return false;p+=(size_t)n;}return true;}
@@ -278,7 +298,7 @@ static void request(int fd){
  if(!post){reply(fd,405,"text/plain",L("Metodo no permitido","Method not allowed"));return;}
  size_t length=0;bool marker=false;for(size_t p=first+2;p<end;){auto e=raw.find("\r\n",p);auto h=raw.substr(p,e-p);if(!strncasecmp(h.c_str(),"Content-Length:",15)){char*tail=nullptr;long n=strtol(h.c_str()+15,&tail,10);if(n<0||n>4096||!tail||*tail){reply(fd,413,"text/plain",L("Solicitud demasiado grande","Request too large"));return;}length=(size_t)n;}if(!strncasecmp(h.c_str(),"X-VI-YTM:",9)){auto value=h.substr(9);value.erase(0,value.find_first_not_of(" \t"));if(value=="1")marker=true;}p=e+2;}
  if(!marker){reply(fd,403,"text/plain",L("Cabecera requerida","Header required"));return;}size_t body_at=end+4;while(raw.size()-body_at<length){ssize_t n=recv(fd,chunk,std::min(sizeof chunk,length-(raw.size()-body_at)),0);if(n<=0)return;raw.append(chunk,(size_t)n);}yyjson_doc*d=yyjson_read(raw.data()+body_at,length,0);if(!d){reply(fd,400,"text/plain",L("JSON no valido","Invalid JSON"));return;}auto*r=yyjson_doc_get_root(d);bool valid=false;
- if(path=="/api/load"){auto u=string_get(r,"url");if(!source_id(u,"list").empty()||source_id(u,"v").size()==11){std::lock_guard<std::mutex> lock(mutex_);pending_=u;pending_name_=string_get(r,"name").substr(0,120);generation++;station_live_locked(station_of(source_id(u,"v")));live_title_.clear();live_artist_.clear();valid=true;}}
+ if(path=="/api/load"){auto u=string_get(r,"url");if(!source_id(u,"list").empty()||source_id(u,"v").size()==11){std::lock_guard<std::mutex> lock(mutex_);pending_=u;pending_name_=string_get(r,"name").substr(0,120);{auto cv=string_get(r,"cover");cover_=cv.rfind("https://",0)==0&&cv.size()<600?cv:std::string();}generation++;station_live_locked(station_of(source_id(u,"v")));live_title_.clear();live_artist_.clear();valid=true;}}
  else if(path=="/api/playnow"){auto id=string_get(r,"id");if(source_id(id,"v").size()==11){play_now({id,string_get(r,"title").substr(0,200),string_get(r,"artist").substr(0,120)});valid=true;}}
  else if(path=="/api/playnext"){auto id=string_get(r,"id");if(source_id(id,"v").size()==11){play_next({id,string_get(r,"title").substr(0,200),string_get(r,"artist").substr(0,120)});valid=true;}}
  else if(path=="/api/account/login"){account_login();valid=true;}
@@ -305,6 +325,6 @@ int main(){
  }int udp=-1,server=-1;for(int i=0;i<50&&(udp<0||server<0);i++){if(udp<0)udp=bind_socket(SOCK_DGRAM,9112,true);if(server<0)server=bind_socket(SOCK_STREAM,9201,false);if(udp<0||server<0)wait_ms(100);}if(udp<0||server<0){radio_notify(udp<0?L("Miami YTRadio: el puerto UDP 9112 está ocupado (¿otro payload?). Reinicia la PS5 y envíalo de nuevo.","Miami YTRadio: UDP port 9112 is busy (another payload?). Restart the PS5 and send it again."):L("Miami YTRadio: el puerto TCP 9201 está ocupado (¿otro payload?). Reinicia la PS5 y envíalo de nuevo.","Miami YTRadio: TCP port 9201 is busy (another payload?). Restart the PS5 and send it again."));return 2;}if(listen(server,8)){radio_notify(L("Miami YTRadio: no se pudo abrir el puerto 9201.","Miami YTRadio: could not open port 9201."));return 3;}
  mkdir(ROOT,0777);mkdir("/data/vi-ytm/radio",0777);yt::log::open("/data/vi-ytm/radio.log");curl_global_init(CURL_GLOBAL_DEFAULT);state_=L("Preparando radio","Getting the radio ready");load_settings();account_init("/data/vi-ytm/auth.json");
  yt::log::line("Miami YTRadio: HTTP 9201, radio-only, native HTTPS and audio");
- pthread_t game;pthread_create(&game,nullptr,radio_game_run,nullptr);std::thread(player).detach();std::thread(controls,udp).detach();std::thread(announce).detach();std::thread([]{home_app_install(9201);}).detach();
+ pthread_t game;pthread_create(&game,nullptr,radio_game_run,nullptr);std::thread(player).detach();std::thread(icon_worker).detach();std::thread(controls,udp).detach();std::thread(announce).detach();std::thread([]{home_app_install(9201);}).detach();
  for(;;){int client=accept(server,nullptr,nullptr);if(client>=0){request(client);close(client);}else wait_ms(50);}
 }

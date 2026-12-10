@@ -2437,7 +2437,31 @@ static uint32_t g_ic_at = 0x8F69800u;           /* where this game's hook is */
 static int g_ic;                              /* 0 not yet, 1 waiting for the image, 3 waiting for its texture, 2 ready, -1 off */
 static int64_t g_ic_t;
 static uint64_t g_ic_tex, g_ic_orig, g_ic_slot, g_ic_img;
-static int g_ic_wait_log; static int64_t g_ic_retry;   /* vi-ytm: g_ic -2 = no text lookup yet (loading): hook again at g_ic_retry */
+static int g_ic_wait_log; static int64_t g_ic_retry;
+/* vi-ytm 1.0.6: the icon follows the music (a GTA station's logo, a playlist's cover). Never by touching the texture we
+   made (its memory belongs to the GPU: reading it brought the console down, 2026-12-10): every picture gets its own
+   image + texture through the same steps as the first one (1. to 3. below), and the wheel row's slot is pointed at it.
+   Textures are kept per key (at most IC_MAX per game; never freed, the game owns them), so going back is a pointer
+   write. radio_icon_set() hands a picture over from the player (any thread); ri_icon() takes it when no step runs. */
+#define IC_MAX 48
+static struct { char key[96]; uint64_t tex; } g_icc[IC_MAX];
+static int g_icn, g_ic_have;                  /* cached textures; 1 = g_ic_tex is a good texture of ours */
+static uint8_t g_ic_buf[65536]; static const uint8_t *g_ic_pix; static char g_ic_key[96];
+static pthread_mutex_t g_icp_m = PTHREAD_MUTEX_INITIALIZER;
+static uint8_t g_icp_buf[65536]; static char g_icp_key[96]; static int g_icp, g_icp_def;
+void radio_icon_set(const char *key, const uint8_t *rgba) {   /* rgba 128x128x4, NULL = the default Miami YT icon */
+    pthread_mutex_lock(&g_icp_m);
+    snprintf(g_icp_key, sizeof g_icp_key, "%s", key ? key : "default");
+    g_icp_def = !rgba; if (rgba) memcpy(g_icp_buf, rgba, sizeof g_icp_buf);
+    g_icp = 1; pthread_mutex_unlock(&g_icp_m);
+}
+static int ic_ours(uint64_t t) { for (int i = 0; i < g_icn; i++) if (g_icc[i].tex == t) return 1; return t && t == g_ic_tex; }
+static void ic_reset(void) { g_ic = 0; g_ic_tex = 0; g_ic_slot = 0; g_ic_orig = 0; g_ic_img = 0; g_icn = 0; g_ic_have = 0; g_ic_pix = 0; snprintf(g_ic_key, sizeof g_ic_key, "default"); }
+static void ic_cache(uint64_t tex) {
+    g_ic_have = 1;
+    for (int i = 0; i < g_icn; i++) if (!strcmp(g_icc[i].key, g_ic_key)) { g_icc[i].tex = tex; return; }
+    if (g_icn < IC_MAX) { snprintf(g_icc[g_icn].key, sizeof g_icc[0].key, "%s", g_ic_key); g_icc[g_icn++].tex = tex; }
+}   /* vi-ytm: g_ic -2 = no text lookup yet (loading): hook again at g_ic_retry */
 static const uint8_t IC_NAMES_JMP[8] = { 0xe9, 0xbb, 0x80, 0x89, 0x0c, 0x90, 0x90, 0x90 };   /* vi-ytm: site -> names cave 0xE803400 */
 static uint64_t icon_row_slot(uint64_t key) {
     uint8_t fast = 0; uint64_t arr = 0, tab = 0, page = 0, base = 0; uint16_t n = 0, idx = 0, b2[2];
@@ -2516,6 +2540,23 @@ static uint64_t ic_check_tex(uint64_t img, uint64_t tex) {
     return g;
 }
 static void ri_icon(void) {
+    if (g_ic == -1 && g_ic_have) { g_ic = 2; lg("Radio icon: new picture failed: the last one stays"); }   /* a later picture failed */
+    if (g_ic == 2 && g_icp && g_rc_cap != 1) {        /* a picture from the player */
+        char key[96]; int def;
+        pthread_mutex_lock(&g_icp_m); snprintf(key, sizeof key, "%s", g_icp_key); def = g_icp_def; if (!def) memcpy(g_ic_buf, g_icp_buf, sizeof g_ic_buf); g_icp = 0; pthread_mutex_unlock(&g_icp_m);
+        for (int i = 0; i < g_icn; i++) if (!strcmp(g_icc[i].key, key)) {
+            if (g_icc[i].tex != g_ic_tex) { g_ic_tex = g_icc[i].tex; lg("Radio icon: %s (kept texture %llx)", key, (unsigned long long)g_ic_tex); }
+            return;
+        }
+        if (g_icn >= IC_MAX) { lg("Radio icon: %d pictures this game: %s not made", g_icn, key); return; }
+        if (!ic_is_ours(g_ic_at)) { lg("Radio icon: hook gone: %s not made", key); return; }
+        uint64_t ic[5] = { 1, 0, 0, 0, 0 };
+        if (phys_rw(g_base + RI_IC, ic, sizeof ic, 1) || ic_site_hook()) { lg("Radio icon: start failed for %s", key); ic_site_back(); return; }
+        snprintf(g_ic_key, sizeof g_ic_key, "%s", key); g_ic_pix = def ? 0 : g_ic_buf;
+        g_ic = 1; g_ic_t = now_ms();
+        lg("Radio icon: making a texture for %s", key);
+        return;
+    }
     if (g_ic == -2 && now_ms() >= g_ic_retry) {      /* vi-ytm: the game made no text lookup in time (loading): again */
         uint32_t req = 0, done = 0; phys_rw(g_base + RI_IC, &req, 4, 0); phys_rw(g_base + RI_IC + 4, &done, 4, 0);
         if (done >= 2 || !ic_site_hook()) { g_ic = req == 3 ? 3 : 1; g_ic_t = now_ms(); lg("Radio icon: text lookup site hooked again (req %u done %u)", req, done); }
@@ -2528,8 +2569,8 @@ static void ri_icon(void) {
         phys_rw(g_base + RI_IC + 8, &img, 8, 0); phys_rw(g_base + RI_IC + 0x20, &tex, 8, 0);
         if (img && done == 3) {                       /* texture made by an earlier payload in this game */
             g_ic = -1; g_ic_img = img;
-            if (!(g_ic_tex = ic_check_tex(img, tex))) return;
-            g_ic = 2; g_ic_wait_log = 0;
+            { uint64_t t = ic_check_tex(img, tex); if (!t) return; g_ic_tex = t; }
+            g_ic = 2; g_ic_wait_log = 0; snprintf(g_ic_key, sizeof g_ic_key, "earlier"); ic_cache(g_ic_tex);
             lg("Radio icon: texture %llx from an earlier payload in this game", (unsigned long long)g_ic_tex); return;
         }
         if (img && (done == 2 || req == 3)) { g_ic = 3; g_ic_t = now_ms(); g_ic_img = img; lg("Radio icon: texture still pending from an earlier payload"); return; }
@@ -2585,7 +2626,7 @@ static void ri_icon(void) {
         int bgra = !access(RADIO_DIR "/icon-bgra.txt", F_OK);
         static uint8_t row[512];
         for (int r = 0; r < 128; r++) {               /* pixels BEFORE the texture is made: the render thread copies them */
-            memcpy(row, RI_ICON_RGBA + r * 512, 512);
+            memcpy(row, (g_ic_pix ? g_ic_pix : RI_ICON_RGBA) + r * 512, 512);
             if (bgra) for (int x = 0; x < 512; x += 4) { uint8_t t = row[x]; row[x] = row[x + 2]; row[x + 2] = t; }
             if (kernel_proc_copyin(g_pid, row, (intptr_t)(d.data + (uint64_t)r * d.pitch), 512)) { lg("Radio icon: pixel write failed at row %d", r); return; }
         }
@@ -2613,10 +2654,10 @@ static void ri_icon(void) {
         }
         g_ic = -1;
         phys_rw(g_base + RI_IC + 0x20, &tex, 8, 0);
-        if (!(g_ic_tex = ic_check_tex(g_ic_img, tex))) return;
-        g_ic = 2; g_ic_wait_log = 0;
-        lg("Radio icon: texture %llx made in %lld ms, grcTexture %llx 128x128", (unsigned long long)tex, (long long)(now_ms() - g_ic_t),
-           (unsigned long long)g_ic_tex);
+        { uint64_t t = ic_check_tex(g_ic_img, tex); if (!t) return; g_ic_tex = t; }
+        g_ic = 2; g_ic_wait_log = 0; ic_cache(g_ic_tex);
+        lg("Radio icon: texture %llx made in %lld ms, grcTexture %llx 128x128 (%s, %d kept)", (unsigned long long)tex, (long long)(now_ms() - g_ic_t),
+           (unsigned long long)g_ic_tex, g_ic_key, g_icn);
     }
 }
 /* every 50 ms (game_loop): see 5. above. Pause = byte RVA_TIMEFLAGS + 1 != 0 (lowbit, PR #122). */
@@ -2624,14 +2665,14 @@ static void ic_restore(const char *why) {
     static int n;
     uint64_t cur = 0;
     if (!g_ic_slot || rc_rd(g_ic_slot, &cur, 8)) return;      /* read failed: try again in 50 ms */
-    int back = cur == g_ic_tex, r = back ? rc_wr(g_ic_slot, &g_ic_orig, 8) : 0;
+    int back = ic_ours(cur), r = back ? rc_wr(g_ic_slot, &g_ic_orig, 8) : 0;
     if (n < 20) { n++; lg("Radio icon: %s, slot %llx: %s %llx rc %d", why, (unsigned long long)g_ic_slot,
                           back ? "game's texture back" : "not ours any more, left", (unsigned long long)(back ? g_ic_orig : cur), r); }
     if (!r) { g_ic_slot = 0; g_ic_orig = 0; }
 }
 static void ic_follow(void) {
     static int n;
-    if (!g_game || g_rc_state != 2 || g_ic != 2 || !g_ri_iconkey) return;
+    if (!g_game || g_rc_state != 2 || !g_ic_have || !g_ic_tex || !g_ri_iconkey) return;   /* also while a new picture is being made */
     uint8_t tf[2] = {0};
     if (rc_rd(g_base + RVA_TIMEFLAGS, tf, 2)) return;
     if (tf[1]) { ic_restore("game paused"); return; }
@@ -2643,7 +2684,9 @@ static void ic_follow(void) {
     }
     if (cur == g_ic_tex) return;
     if (!tex_dims_ok(cur, 0)) { if (g_ic_wait_log < 1000) { g_ic_wait_log = 1000; lg("Radio icon: slot %llx holds %llx, not a texture: left alone", (unsigned long long)slot, (unsigned long long)cur); } return; }
-    g_ic_orig = cur; g_ic_slot = slot;
+    if (!ic_ours(cur)) g_ic_orig = cur;           /* one of our older pictures there: the game's own stays the one to put back */
+    else if (!g_ic_orig) return;
+    g_ic_slot = slot;
     int r = rc_wr(slot, &g_ic_tex, 8);
     if (n < 20) { n++; lg("Radio icon: playing, slot %llx: %llx -> ours %llx rc %d", (unsigned long long)slot, (unsigned long long)cur, (unsigned long long)g_ic_tex, r); }
     if (r) { g_ic_slot = 0; g_ic_orig = 0; }

@@ -19,6 +19,9 @@ void radio_shuffle_shown(int on);
 void radio_volume_shown(int v);
 /* a PS5 system notification with this text as it is (no prefix) */
 void radio_notify(const char *text);
+/* vi-ytm 1.0.6: the wheel icon of our station: a 128x128 RGBA picture under a key (made once per key and game), NULL =
+   the default Miami YT icon */
+void radio_icon_set(const char *key,const unsigned char *rgba);
 #ifdef __cplusplus
 }
 #endif

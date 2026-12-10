@@ -8,12 +8,16 @@ extern "C" {
 }
 #include <cstring>
 #include <algorithm>
-struct Input{const std::vector<unsigned char>&b;size_t pos=0;};
-static int rd(void *opaque,uint8_t *out,int n){auto&i=*(Input*)opaque;size_t k=std::min((size_t)n,i.b.size()-i.pos);if(!k)return AVERROR_EOF;memcpy(out,i.b.data()+i.pos,k);i.pos+=k;return (int)k;}
-static int64_t seek(void *opaque,int64_t off,int whence){auto&i=*(Input*)opaque;if(whence&AVSEEK_SIZE)return (int64_t)i.b.size();whence&=~AVSEEK_FORCE;int64_t p=whence==SEEK_SET?off:whence==SEEK_CUR?(int64_t)i.pos+off:whence==SEEK_END?(int64_t)i.b.size()+off:-1;if(p<0||(uint64_t)p>i.b.size())return AVERROR(EINVAL);i.pos=(size_t)p;return p;}
+struct Input{int64_t size;const ByteReader &read;int64_t pos=0;};
+static int rd(void *opaque,uint8_t *out,int n){auto&i=*(Input*)opaque;if(i.pos>=i.size)return AVERROR_EOF;int k=i.read(i.pos,out,(int)std::min<int64_t>(n,i.size-i.pos));if(k<0)return AVERROR(EIO);if(!k)return AVERROR_EOF;i.pos+=k;return k;}
+static int64_t seek(void *opaque,int64_t off,int whence){auto&i=*(Input*)opaque;if(whence&AVSEEK_SIZE)return i.size;whence&=~AVSEEK_FORCE;int64_t p=whence==SEEK_SET?off:whence==SEEK_CUR?i.pos+off:whence==SEEK_END?i.size+off:-1;if(p<0||p>i.size)return AVERROR(EINVAL);i.pos=p;return p;}
 bool decode_audio(const std::vector<unsigned char>&bytes,const PcmSink &sink,std::string &error,double start_s,double *started_at){
+ ByteReader read=[&bytes](int64_t pos,uint8_t *out,int n){size_t k=std::min((size_t)n,bytes.size()-(size_t)pos);memcpy(out,bytes.data()+pos,k);return (int)k;};
+ return decode_audio((int64_t)bytes.size(),read,sink,error,start_s,started_at);
+}
+bool decode_audio(int64_t size,const ByteReader &read,const PcmSink &sink,std::string &error,double start_s,double *started_at){
  if(started_at)*started_at=0;
- Input input{bytes};AVFormatContext *fmt=avformat_alloc_context();AVCodecContext *dec=nullptr;SwrContext *swr=nullptr;AVFrame *frame=av_frame_alloc();AVPacket *pkt=av_packet_alloc();
+ Input input{size,read};AVFormatContext *fmt=avformat_alloc_context();AVCodecContext *dec=nullptr;SwrContext *swr=nullptr;AVFrame *frame=av_frame_alloc();AVPacket *pkt=av_packet_alloc();
  AVIOContext *io=avio_alloc_context((unsigned char*)av_malloc(32768),32768,0,&input,rd,nullptr,seek);bool success=false,cancelled=false;int rc=0;
  if(!fmt||!frame||!pkt||!io){error="Sin memoria para decodificar";goto done;}
  fmt->pb=io;fmt->flags|=AVFMT_FLAG_CUSTOM_IO;

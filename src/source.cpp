@@ -9,6 +9,10 @@
 #include "console_curl.h"
 #endif
 #include <set>
+#include <mutex>
+#include <condition_variable>
+#include <thread>
+#include <chrono>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -59,6 +63,61 @@ static int progress(void *opaque,curl_off_t,curl_off_t,curl_off_t,curl_off_t){au
    - long videos (full radio station recordings, an hour or more) fit: the best format up to 48 MB, else the smallest up
      to 160 MB (6 h at the lowest bitrate). */
 static const size_t kSongMax=160u*1024*1024,kSongGood=48u*1024*1024;
+/* vi-ytm 1.0.6 (console 2026-12-10: a new station took ~8 s to start, the whole 38 MB recording downloaded first): a
+   long recording streams in 1 MB pieces. The piece the decoder waits for comes first (with the ones after it); the ones
+   after it follow (a window, below). The fetcher thread stops once the song is
+   no longer held by anyone (skipped, replaced). */
+static const size_t kPiece=1024*1024;
+struct Remote{
+ std::string url,id;int64_t size=0;std::mutex m;std::condition_variable cv;
+ std::vector<std::vector<unsigned char>> piece;size_t want=0;bool failed=false;
+};
+int64_t remote_size(Remote &r){return r.size;}
+static size_t into_vec(char *p,size_t a,size_t b,void *o){auto&v=*(std::vector<unsigned char>*)o;size_t n=a*b;if(v.size()+n>kPiece+65536)return 0;v.insert(v.end(),p,p+n);return n;}
+static bool fetch_piece(const std::string &url,int64_t size,size_t k,std::vector<unsigned char> &out,long &status){
+ out.clear();int64_t first=(int64_t)(k*kPiece),last=std::min<int64_t>(first+(int64_t)kPiece,size)-1;std::string range=std::to_string(first)+"-"+std::to_string(last);
+ CURL*c=curl_easy_init();if(!c)return false;
+#ifndef VI_YTM_HOST
+ console_curl_setup(c);
+#endif
+ curl_easy_setopt(c,CURLOPT_URL,url.c_str());curl_easy_setopt(c,CURLOPT_RANGE,range.c_str());curl_easy_setopt(c,CURLOPT_NOSIGNAL,1L);curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,1L);curl_easy_setopt(c,CURLOPT_MAXREDIRS,3L);curl_easy_setopt(c,CURLOPT_CONNECTTIMEOUT,8L);curl_easy_setopt(c,CURLOPT_TIMEOUT,30L);curl_easy_setopt(c,CURLOPT_LOW_SPEED_LIMIT,1024L);curl_easy_setopt(c,CURLOPT_LOW_SPEED_TIME,10L);curl_easy_setopt(c,CURLOPT_WRITEFUNCTION,into_vec);curl_easy_setopt(c,CURLOPT_WRITEDATA,&out);
+ CURLcode rc=curl_easy_perform(c);status=0;curl_easy_getinfo(c,CURLINFO_RESPONSE_CODE,&status);curl_easy_cleanup(c);
+ return rc==CURLE_OK&&status==206&&(int64_t)out.size()==last-first+1;
+}
+/* only a window is kept: the pieces from the one being read to kAhead after it are fetched, and at most kKeep are held
+   (the farthest from the reading point go first), so a 6 h station takes ~24 MB, not 130 */
+static const size_t kAhead=12,kKeep=24;
+static void fetcher(std::shared_ptr<Remote> r){
+ size_t n=r->piece.size(),held=1;int fails=0;
+ for(;;){
+  if(r.use_count()==1){yt::log::line("stream %s: dropped",r->id.c_str());return;}
+  size_t k=n;
+  {std::unique_lock<std::mutex> l(r->m);
+   for(size_t i=r->want;i<n&&i<r->want+kAhead;i++)if(r->piece[i].empty()){k=i;break;}
+   if(k==n){r->cv.wait_for(l,std::chrono::milliseconds(300));continue;}}   /* the window is full: wait for the reader */
+  std::vector<unsigned char> v;long status=0;
+  if(!fetch_piece(r->url,r->size,k,v,status)){if(++fails<4){std::this_thread::sleep_for(std::chrono::milliseconds(500*fails));continue;}
+   yt::log::line("stream %s: piece %zu failed (http %ld)",r->id.c_str(),k,status);std::lock_guard<std::mutex> l(r->m);r->failed=true;r->cv.notify_all();return;}
+  fails=0;std::lock_guard<std::mutex> l(r->m);r->piece[k]=std::move(v);held++;
+  while(held>kKeep){size_t far=n,dist=0;for(size_t i=1;i<n;i++)if(!r->piece[i].empty()&&!(i>=r->want&&i<r->want+kAhead)){size_t d=i>r->want?i-r->want:r->want-i;if(d>=dist){dist=d;far=i;}}
+   if(far==n)break;std::vector<unsigned char>().swap(r->piece[far]);held--;}   /* piece 0 (the header) stays */
+  r->cv.notify_all();
+ }
+}
+int remote_read(Remote &r,int64_t pos,uint8_t *out,int n){
+ if(pos>=r.size)return 0;size_t k=(size_t)pos/kPiece;std::unique_lock<std::mutex> l(r.m);
+ if(r.want!=k){r.want=k;r.cv.notify_all();}
+ if(r.piece[k].empty()&&(!r.cv.wait_for(l,std::chrono::seconds(45),[&]{return !r.piece[k].empty()||r.failed;})||r.piece[k].empty()))return -1;
+ size_t off=(size_t)pos%kPiece,m=std::min((size_t)n,r.piece[k].size()-off);memcpy(out,r.piece[k].data()+off,m);return (int)m;
+}
+/* the first piece decides whether the link works (a 403 tries the next format / answer, like a whole download) */
+static bool stream_format(Song &song,const std::string &url,const yt::Format &f,const yt::VideoInfo &v,const Track &track,long &status,std::string &error){
+ auto r=std::make_shared<Remote>();r->url=url;r->id=track.id;r->size=f.content_length;r->piece.resize((size_t)((f.content_length+(long long)kPiece-1)/(long long)kPiece));
+ if(!fetch_piece(url,r->size,0,r->piece[0],status)){yt::log::line("stream id=%s client=%s itag=%d http=%ld: first piece failed",track.id.c_str(),v.client.c_str(),f.itag,status);error="YouTube audio HTTP "+std::to_string(status);return false;}
+ yt::log::line("stream id=%s client=%s itag=%d size=%lld (%zu pieces)",track.id.c_str(),v.client.c_str(),f.itag,f.content_length,r->piece.size());
+ song.bytes.clear();song.remote=r;std::thread(fetcher,r).detach();return true;
+}
+static const long long kStreamFrom=8ll*1024*1024;   /* longer than this (about 8 min of audio): streamed */
 static bool fetch_format(Song &song,const std::string &url,const yt::Format &f,const yt::VideoInfo &v,const Track &track,
                          const std::atomic<unsigned> &generation,unsigned expected,long &status,std::string &error){
  song.bytes.clear();
@@ -108,12 +167,12 @@ Song source_song(const Track &track,const std::atomic<unsigned> &generation,unsi
    for(auto&f:pick_formats(v)){if(generation.load()!=expected)return song;std::string url=f.url;
     if(f.ciphered){if(!decipher.ready()&&!decipher.prepare(v.player_js_url,&error))continue;url=decipher.descramble(f.cipher_url,f.cipher_s,f.cipher_sp,&error);if(url.empty())continue;}
     long status=0;
-    if(fetch_format(song,url,f,v,track,generation,expected,status,error)){if(!v.title.empty())song.track.title=v.title;if(song.track.artist.empty())song.track.artist=artist_name(v.author);song.length_s=v.length_s;return song;}
+    if(f.content_length>kStreamFrom?stream_format(song,url,f,v,track,status,error):fetch_format(song,url,f,v,track,generation,expected,status,error)){if(!v.title.empty())song.track.title=v.title;if(song.track.artist.empty())song.track.artist=artist_name(v.author);song.length_s=v.length_s;return song;}
     if(status==403)break;                                    /* this answer's links are refused: the next answer / pass */
    }
   }
  }
- song.bytes.clear();song.bytes.shrink_to_fit();song.error=error.empty()?"YouTube no ofrecio audio reproducible":error;return song;
+ song.bytes.clear();song.bytes.shrink_to_fit();song.remote.reset();song.error=error.empty()?"YouTube no ofrecio audio reproducible":error;return song;
 }
 std::vector<Track> source_related(const std::string &id,bool long_form){
  std::vector<Track> out;yt::InnerTube y;y.set_timeout(8);yt::FeedPage fp;

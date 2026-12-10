@@ -4,7 +4,15 @@
 #include <atomic>
 #include <functional>
 struct Track{std::string id,title,artist;};
-struct Song{Track track;std::vector<unsigned char> bytes;std::string error;double length_s=0;};
+#include <memory>
+#include <cstdint>
+// vi-ytm 1.0.6: a long recording (a full radio station) is not downloaded whole before it plays: it comes in 1 MB pieces,
+// the piece the player reads first (its start position), then the rest in the background (Remote, source.cpp)
+struct Remote;
+int64_t remote_size(Remote &r);
+int remote_read(Remote &r,int64_t pos,uint8_t *out,int n);   // waits for that piece; <0 = failed
+struct Song{Track track;std::vector<unsigned char> bytes;std::shared_ptr<Remote> remote;std::string error;double length_s=0;
+ bool ready() const{return !bytes.empty()||remote;}};
 std::string source_id(const std::string &value,const std::string &key);
 // Reads a playlist page by page: page() gets all songs so far after each page (false = stop). Signed in, through the
 // account (private playlists too); otherwise anonymously. name = the playlist's title (empty for a single song).

@@ -2454,7 +2454,7 @@ static int g_ic_wait_log; static int64_t g_ic_retry;
    image + texture through the same steps as the first one (1. to 3. below), and the wheel row's slot is pointed at it.
    Textures are kept per key (at most IC_MAX per game; never freed, the game owns them), so going back is a pointer
    write. radio_icon_set() hands a picture over from the player (any thread); ri_icon() takes it when no step runs. */
-#define IC_MAX 48
+#define IC_MAX 96
 #define IC_PIN 0x100                          /* standing use count on each picture of ours (see ri_icon) */
 static struct { char key[96]; uint64_t tex; } g_icc[IC_MAX];
 static int g_icn, g_ic_have;                  /* cached textures; 1 = g_ic_tex is a good texture of ours */
@@ -2569,11 +2569,16 @@ static int ic_pin(uint64_t g) {
 /* vi-ytm 1.0.6 (console 2026-12-10: the game closed while a station's picture was being made with the wheel open, during a
    live label hop): pictures are made and swapped only with every wheel closed for 1.5 s, no label hop running or just
    done, and the game not paused. The wheel takes its icon when it opens, so nothing is lost: the next open shows it. */
+/* vi-ytm 1.0.6 later (REA, 2026-12-10): those closes were a dropped row freeing our picture (see ic_pin); with the use count
+   kept, a picture is made and swapped with the wheel open too, so it changes with the station name: only not while the
+   game is paused or a label hop runs. The open wheel keeps the picture it took when it opened (its use count goes up by
+   1 then; console 2026-12-10), so a new picture shows on the next open: the name changes live, the picture with the next view. */
 static int ic_quiet(void) {
-    int64_t now = now_ms(); uint8_t tf[2] = {0};
+    uint8_t tf[2] = {0};
     if (rc_rd(g_base + RVA_TIMEFLAGS, tf, 2) || tf[1]) return 0;
-    return now - g_slow_seen > 1500 && !g_lv.stage && now - g_lv.last_hop > 1500;
+    return !g_lv.stage;
 }
+
 static void ri_icon(void) {
     if (g_ic == -1 && g_ic_have) { g_ic = 2; lg("Radio icon: new picture failed: the last one stays"); }   /* a later picture failed */
     if (g_ic == 2 && g_icp && g_rc_cap != 1 && ic_quiet()) {   /* a picture from the player */
@@ -2722,7 +2727,7 @@ static void ic_follow(void) {
     if (cur == g_ic_tex) return;
     if (!tex_dims_ok(cur, 0)) { if (g_ic_wait_log < 1000) { g_ic_wait_log = 1000; lg("Radio icon: slot %llx holds %llx, not a texture: left alone", (unsigned long long)slot, (unsigned long long)cur); } return; }
     if (!ic_ours(cur)) g_ic_orig = cur;           /* one of our older pictures there: the game's own stays the one to put back */
-    else if (!g_ic_orig || !ic_quiet()) return;   /* ours -> ours only with the wheels closed */
+    else if (!g_ic_orig || !ic_quiet()) return;   /* ours -> ours: not while paused or during a label hop */
     g_ic_slot = slot;
     int r = rc_wr(slot, &g_ic_tex, 8);
     if (n < 20) { n++; lg("Radio icon: playing, slot %llx: %llx -> ours %llx rc %d", (unsigned long long)slot, (unsigned long long)cur, (unsigned long long)g_ic_tex, r); }

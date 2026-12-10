@@ -12,6 +12,7 @@
 #include "third_party/yyjson/yyjson.h"
 #include <curl/curl.h>
 #include <mutex>
+#include <map>
 #include <memory>
 #include <thread>
 #include <future>
@@ -310,18 +311,38 @@ static void player(){
 /* vi-ytm 1.0.6: the wheel icon follows what plays: a GTA station's picture, else the playlist's cover (the page sends
    it; YouTube's own default for a playlist is its first song's picture, used when there is none), else Miami YT.
    Pictures are decoded here and made into textures once per game (radio_icon_set). */
+/* vi-ytm 1.0.6 later (console 2026-12-10: the picture changed after the name, once the new playlist had loaded and the
+   wheel was closed): it follows the R2 / L2 choice at once, like the name, and every picture is fetched ahead (stations and
+   the account's playlists, once) so the game only has to make the texture (~0.25 s). Decoded pictures are kept here. */
+static std::mutex icm_;static std::map<std::string,std::vector<unsigned char>> icc_;
+static bool icon_get(const std::string&key,const std::string&url,const std::string&alt,std::vector<unsigned char>&out,std::string&from){
+ {std::lock_guard<std::mutex> l(icm_);auto it=icc_.find(key);if(it!=icc_.end()){out=it->second;from="kept";return true;}}
+ from=url;if((url.empty()||!cover_from_url(url,out))&&(alt.empty()||!cover_from_url(from=alt,out)))return false;
+ std::lock_guard<std::mutex> l(icm_);icc_[key]=out;return true;}
+static std::string pl_key(const std::string&id){return "pl:https://music.youtube.com/playlist?list="+id;}
+static std::string https_or_empty(const std::string&u){return u.rfind("https://",0)==0?u:std::string();}
+static void icon_prefetch(){
+ std::vector<AccountPlaylist> l;{std::lock_guard<std::mutex> lock(mutex_);l=pls_;}
+ int n=0;std::vector<unsigned char> rgba;std::string from;
+ for(const auto&s:STATIONS)if(icon_get(std::string("st:")+s.id,std::string("https://i.ytimg.com/vi/")+s.id+"/hqdefault.jpg","",rgba,from))n++;
+ for(const auto&p:l)if(!https_or_empty(p.thumb).empty()&&icon_get(pl_key(p.id),p.thumb,"",rgba,from))n++;
+ yt::log::line("icon: %d pictures fetched ahead",n);}
 static void icon_worker(){
- std::string last;
- for(;;){wait_ms(700);
-  std::string key,url,alt;
-  {std::lock_guard<std::mutex> lock(mutex_);
-   if(index_<queue_.size()&&station_of(queue_[index_].id)){key="st:"+queue_[index_].id;url="https://i.ytimg.com/vi/"+queue_[index_].id+"/hqdefault.jpg";}
+ std::string last;bool pre=false;
+ for(int tick=0;;tick++){wait_ms(100);
+  std::string key,url,alt;bool have_pls;
+  {std::lock_guard<std::mutex> lock(mutex_);have_pls=!pls_.empty();
+   if(st_pick_>=0){const StationList&s=STATIONS[st_pick_];key=std::string("st:")+s.id;url=std::string("https://i.ytimg.com/vi/")+s.id+"/hqdefault.jpg";}
+   else if(pl_pick_>=0&&(size_t)pl_pick_<pls_.size()){key=pl_key(pls_[pl_pick_].id);url=https_or_empty(pls_[pl_pick_].thumb);}
+   else if(!pending_.empty()||(loading_&&!pl_try_url_.empty())){key="pl:"+(pending_.empty()?pl_try_url_:pending_);url=cover_;}   /* chosen, still loading: not the old one back for a moment */
+   else if(index_<queue_.size()&&station_of(queue_[index_].id)){key="st:"+queue_[index_].id;url="https://i.ytimg.com/vi/"+queue_[index_].id+"/hqdefault.jpg";}
    else if(!url_.empty()&&!queue_.empty()){key="pl:"+url_;url=cover_;alt="https://i.ytimg.com/vi/"+queue_[0].id+"/hqdefault.jpg";}
    else key="default";}
+  if(!pre&&(have_pls||tick>600)){pre=true;std::thread(icon_prefetch).detach();}
   if(key==last)continue;last=key;
   if(key=="default"){radio_icon_set("default",nullptr);continue;}
-  std::vector<unsigned char> rgba;
-  if((!url.empty()&&cover_from_url(url,rgba))||(!alt.empty()&&cover_from_url(url=alt,rgba))){radio_icon_set(key.c_str(),rgba.data());yt::log::line("icon: %s from %s",key.c_str(),url.c_str());}
+  std::vector<unsigned char> rgba;std::string from;
+  if(icon_get(key,url,alt,rgba,from)){radio_icon_set(key.c_str(),rgba.data());yt::log::line("icon: %s from %s",key.c_str(),from.c_str());}
   else{yt::log::line("icon: %s: no picture from %s: Miami YT",key.c_str(),url.c_str());radio_icon_set("default",nullptr);}
  }
 }

@@ -309,6 +309,7 @@ static void player(){
   const StationList *sl=station_of(song.track.id);int live_k=-2;std::string disp_title=song.track.title,disp_artist=song.track.artist;
   /* a station shows the song at its start position at once (console 2026-12-10: the video's title flashed on the wheel
      before the song's name) */
+  if(sl){disp_title=sl->name;disp_artist=sl->game;}   /* a station without its song list (talk stations): its name, not the video's title */
   if(sl){int k=station_song_at(sl,(unsigned)(skip/48000));if(k>=0){live_k=k;disp_title=sl->songs[k].title;disp_artist=sl->songs[k].artist;}}
   {std::lock_guard<std::mutex> lock(mutex_);live_title_=live_k>=0?disp_title:std::string();live_artist_=live_k>=0?disp_artist:std::string();}
   if(live_k>=0)yt::log::line("station %s: %s - %s",song.track.id.c_str(),disp_artist.c_str(),disp_title.c_str());
@@ -319,7 +320,7 @@ static void player(){
    while(pos<frames){switch_due();if(generation.load()!=epoch)return false;bool pause,stop;int volume;{std::lock_guard<std::mutex> lock(mutex_);pause=paused_;stop=stopped_;volume=volume_;}if(stop)return false;if(pause){wait_ms(20);continue;}
     int n=radio_pcm_push(pcm+pos*2,frames-pos);if(n>0){pos+=(size_t)n;unsigned long long pf=play_frames_.fetch_add((unsigned long long)n)+(unsigned long long)n;
      if(sl){int k=station_song_at(sl,(unsigned)(pf/48000));if(k!=live_k){live_k=k;
-       if(k>=0){disp_title=sl->songs[k].title;disp_artist=sl->songs[k].artist;}else{disp_title=song.track.title;disp_artist=song.track.artist;}
+       if(k>=0){disp_title=sl->songs[k].title;disp_artist=sl->songs[k].artist;}else{disp_title=sl->name;disp_artist=sl->game;}
        {std::lock_guard<std::mutex> lock(mutex_);live_title_=k>=0?disp_title:std::string();live_artist_=k>=0?disp_artist:std::string();}
        if(k>=0){yt::log::line("station %s: %s - %s",song.track.id.c_str(),disp_artist.c_str(),disp_title.c_str());
         if(notify_){std::string m="♪ "+disp_title+(disp_artist.empty()?"":" · "+disp_artist);radio_notify(m.c_str());}}}}if(pf/480000!=(pf-(unsigned long long)n)/480000){std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch)save_locked();}radio_volume(volume);if(!switch_at_.load())radio_track_title(disp_title.c_str(),disp_artist.c_str());std::lock_guard<std::mutex> lock(mutex_);fails_=0;state_=L("Reproduciendo","Playing");}else{if(n<0){std::lock_guard<std::mutex> lock(mutex_);state_=L("Esperando radio del juego","Waiting for the game's radio");}wait_ms(5);}

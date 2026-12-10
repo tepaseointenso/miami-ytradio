@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Builds src/stations.h: the song list of each full radio station of the web page's GTA Radios tab, read from the
-pinned comment of its YouTube video (GTARadioSoundtracks: lines like "01. 0:00:08 Hall and Oates — Out of Touch").
+pinned comment of its YouTube video (GTARadioSoundtracks: lines like "01. 0:00:08 Hall and Oates — Out of Touch"),
+else from its description (GameSound HUB: "0:00:15 James Brown — The Payback"), else from its chapters (talk stations:
+one per show, shown as the song).
 The radio uses it to show the song really playing inside a station recording (wheel and web page).
 Needs yt-dlp. Run: python3 tools/make_stations.py   (IDs are read from src/web_ui.h, the GAMES table)"""
 import json, os, re, subprocess, sys, tempfile
@@ -14,6 +16,12 @@ for gm in re.finditer(r"\['(GTA [^']+)',\[(.*?)\]\]", games, re.S):
         meta[vid] = (name, gm.group(1))
 ids = list(meta)
 TS = re.compile(r'(?<![\d:])(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?![\d:])')
+
+def info(vid, tmp):
+    try:
+        return json.load(open(os.path.join(tmp, vid + '.info.json'), encoding='utf8'))
+    except OSError:
+        return {}
 
 def pinned(vid, tmp):
     subprocess.run(['yt-dlp', '--skip-download', '--write-comments', '--no-warnings', '-q',
@@ -65,8 +73,16 @@ with tempfile.TemporaryDirectory() as tmp:
     for vid in ids:
         text = pinned(vid, tmp)
         lst = songs(text) if text else []
+        d = info(vid, tmp)
+        if len(lst) < 6:                   # the description's tracklist
+            ds = songs(d.get('description') or '')
+            if sum(1 for e in ds if e[1]) >= 6:
+                lst = ds
+        if len(lst) < 3 and d.get('chapters'):   # a talk station: its shows
+            lst = [(int(ch['start_time']), '', ch['title'].strip()) for ch in d['chapters'] if ch.get('title')]
         print(f'{vid}: {len(lst)} songs', file=sys.stderr)
-        if not lst:
+        if not lst:                        # no list anywhere: still a station (name, game, wheel), no song shown
+            rows.append(f' {{"{vid}", {c(meta[vid][0])}, {c(meta[vid][1])}, nullptr, 0}},')
             continue
         name = 'st_' + re.sub(r'[^A-Za-z0-9]', '_', vid)
         tables.append(f'static const StationSong {name}[] = {{\n' +
@@ -80,4 +96,4 @@ with open(os.path.join(ROOT, 'src', 'stations.h'), 'w', encoding='utf8') as f:
             'struct StationList{const char *id,*name,*game;const StationSong *songs;unsigned n;};\n')
     f.write('\n'.join(tables) + '\n')
     f.write('static const StationList STATIONS[] = {\n' + '\n'.join(rows) + '\n};\n')
-print(f'{len(rows)} of {len(ids)} stations with a song list', file=sys.stderr)
+print(f'{sum(1 for r in rows if not r.endswith(", 0}},"))} of {len(ids)} stations with a song list', file=sys.stderr)

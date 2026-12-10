@@ -10,7 +10,7 @@
       "last_update": "2026-12-10",
       "description": "Miami Simulator PPSA38500 01.002.001: YouTube Music as a new station on the radio wheel, in vehicles, with headphones and on the radios around the map, plus full GTA radio stations. L2 / R2 change songs, holding them changes station or playlist. Works with frame generation and Patch Manager patches. No account needed. Set it up from your phone at http://<PS5-IP>:9201.",
       "category": "Music",
-      "checksum": "1ec68fe11b395ce670e6d51eb38df4313f49a4fdeeae0634e63e564b1e075d23",
+      "checksum": "ec7846d3f4d0d5aad4c05d4e6c3dfb0fef6d8edf57c844c1fc81dd72aaa603a9",
       "author": "tepaseointenso",
       "details_url": "https://raw.githubusercontent.com/tepaseointenso/miami-ytradio/main/README.md",
       "source": "https://github.com/tepaseointenso/miami-ytradio"

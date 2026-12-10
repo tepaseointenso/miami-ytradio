@@ -333,6 +333,9 @@ static void player(){
   if(sl){int k=station_song_at(sl,(unsigned)(skip/48000));if(k>=0){live_k=k;disp_title=sl->songs[k].title;disp_artist=sl->songs[k].artist;}}
   {std::lock_guard<std::mutex> lock(mutex_);live_title_=live_k>=0?disp_title:std::string();live_artist_=live_k>=0?disp_artist:std::string();if(sl)shuf_pick_locked(sl,live_k);}
   if(live_k>=0)yt::log::line("station %s: %s - %s",song.track.id.c_str(),disp_artist.c_str(),disp_title.c_str());
+  /* a station's notification for the song it starts on (tuning in, R2 / L2, Next / Previous, shuffle inside the station:
+     all restart the video at a song); later songs of the same video are notified as they come (below) */
+  if(notify_&&sl){std::string m="♪ "+disp_title+(disp_artist.empty()?"":" · "+disp_artist);radio_notify(m.c_str());}
   radio_track_title(disp_title.c_str(),disp_artist.c_str());
   double seeked=0;double start_s=skip?(double)skip/48000:0;
   std::string error;bool done=decode_song(song,[&](const int16_t*pcm,size_t frames){

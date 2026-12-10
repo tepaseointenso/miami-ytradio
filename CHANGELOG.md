@@ -18,6 +18,8 @@
   the next / previous playlist of your account, just like it changes station on a GTA station. One station or
   playlist per hold; while you choose, the wheel shows its name at once and "Loading…" until it plays. Playlists
   YouTube won't open (its personal mixes) are skipped.
+- ⏭️ **Next / previous on the page work like the wheel on a GTA station:** they move between the songs inside the
+  station instead of jumping to another station, and "Up next" shows the station's next song.
 - 🏷️ **The station name stays up to date**, also after loading a playlist from the page.
 - ♥ **Like.** Hold □ Square on the wheel, or tap the heart on the page, to add the song to your Liked Music.
 
@@ -42,6 +44,8 @@
 - ⏭️ **Songs that can't be played are skipped.** Age-restricted, removed or blocked songs no longer stop the radio:
   it moves on to the next one. Before, if the radio stopped on one of those, it stayed silent even after restarting
   the console, until the settings were deleted (#13).
+- 💾 **Settings survive a console crash.** They are written to disk before being replaced, so a crash at the wrong
+  moment no longer leaves the radio starting empty.
 - ℹ️ **Clear message on unsupported game versions** (#12) instead of the radio silently not appearing.
 
 ## v1.0.5

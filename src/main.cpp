@@ -89,7 +89,8 @@ static size_t step_locked(size_t i,int dir){
 static void wait_ms(int ms){std::this_thread::sleep_for(std::chrono::milliseconds(ms));}
 static std::string quote(const std::string&s){std::string o="\"";const char*h="0123456789abcdef";for(unsigned char c:s){if(c=='"'||c=='\\'){o+='\\';o+=c;}else if(c<32){o+="\\u00";o+=h[c>>4];o+=h[c&15];}else o+=c;}return o+'"';}
 static std::string string_get(yyjson_val *v,const char*k){auto*x=yyjson_obj_get(v,k);const char*s=yyjson_get_str(x);return s?s:"";}
-static void save_locked(){std::string s="{\"url\":"+quote(url_)+",\"cover\":"+quote(cover_)+",\"volume\":"+std::to_string(volume_)+",\"index\":"+std::to_string(index_)+",\"track\":"+quote(index_<queue_.size()?queue_[index_].id:std::string())+",\"name\":"+quote(name_)+",\"shuffle\":"+(shuffle_?"true":"false")+",\"endless\":"+(endless_?"true":"false")+",\"notify\":"+(notify_?"true":"false")+",\"pos\":"+std::to_string(play_frames_.load()/48000)+"}";FILE*f=fopen("/data/vi-ytm/settings.json.tmp","w");if(f){bool ok=fwrite(s.data(),1,s.size(),f)==s.size();if(fclose(f))ok=false;if(ok)rename("/data/vi-ytm/settings.json.tmp","/data/vi-ytm/settings.json");}}
+static void save_locked(){std::string s="{\"url\":"+quote(url_)+",\"cover\":"+quote(cover_)+",\"volume\":"+std::to_string(volume_)+",\"index\":"+std::to_string(index_)+",\"track\":"+quote(index_<queue_.size()?queue_[index_].id:std::string())+",\"name\":"+quote(name_)+",\"shuffle\":"+(shuffle_?"true":"false")+",\"endless\":"+(endless_?"true":"false")+",\"notify\":"+(notify_?"true":"false")+",\"pos\":"+std::to_string(play_frames_.load()/48000)+"}";FILE*f=fopen("/data/vi-ytm/settings.json.tmp","w");if(f){bool ok=fwrite(s.data(),1,s.size(),f)==s.size();if(fflush(f)||fsync(fileno(f)))ok=false;if(fclose(f))ok=false;   /* on disk before the rename: a console crash right after the save left settings.json empty (2026-12-10) */
+  if(ok)rename("/data/vi-ytm/settings.json.tmp","/data/vi-ytm/settings.json");}}
 static void load_settings(){FILE*f=fopen("/data/vi-ytm/settings.json","r");if(!f)return;char b[4096];size_t n=fread(b,1,sizeof b,f);fclose(f);yyjson_doc*d=yyjson_read(b,n,0);if(!d)return;auto*r=yyjson_doc_get_root(d);pending_=string_get(r,"url");auto*v=yyjson_obj_get(r,"volume");if(yyjson_is_int(v))volume_=std::max(0,std::min(200,(int)yyjson_get_int(v)));radio_volume_shown(volume_);auto*ix=yyjson_obj_get(r,"index");if(yyjson_is_int(ix)&&yyjson_get_int(ix)>=0)saved_index_=(size_t)yyjson_get_int(ix);saved_track_=string_get(r,"track");name_=string_get(r,"name");cover_=string_get(r,"cover");shuffle_=yyjson_get_bool(yyjson_obj_get(r,"shuffle"));radio_shuffle_shown(shuffle_);auto*en=yyjson_obj_get(r,"endless");if(yyjson_is_bool(en))endless_=yyjson_get_bool(en);notify_=yyjson_get_bool(yyjson_obj_get(r,"notify"));
  auto*ps=yyjson_obj_get(r,"pos");if(yyjson_is_int(ps)&&yyjson_get_int(ps)>0&&!saved_track_.empty()){resume_id_=saved_track_;resume_frames_=(unsigned long long)yyjson_get_int(ps)*48000;}yyjson_doc_free(d);radio_station_name(name_.c_str());}
 /* a song in memory, or a long recording streaming in pieces (source.h, Remote) */
@@ -178,8 +179,17 @@ static void action(const std::string&a,int value){
   std::swap(queue_[v],queue_[w]);if(index_==v)index_=w;else if(index_==w)index_=v;
   if(shuffle_)for(size_t &k:order_){if(k==v)k=w;else if(k==w)k=v;}save_locked();return;}
  else if(!queue_.empty()){
+  /* on a GTA station the page's next / previous move between the songs inside it, like a tap of R2 / L2 on the wheel
+     (console 2026-12-10: "next" on the page jumped to the next station); past the last song, the next item of the queue */
+  const StationList *st=(a=="next"||a=="prev")&&index_<queue_.size()?station_of(queue_[index_].id):nullptr;
+  if(st&&st->n){int cur=station_song_at(st,st_now_sec()),k=cur<0?0:cur;
+   if(a=="next")k=cur<0?0:cur+1;else if(cur<0||st_now_sec()-st->songs[cur].sec<5)k=cur-1;
+   if(k<0)k=0;
+   if(k<(int)st->n){resume_id_=st->id;resume_frames_=(unsigned long long)st->songs[k].sec*48000;paused_=false;stopped_=false;generation++;
+    yt::log::line("page %s inside station %s: song %d",a.c_str(),st->name,k);flush=true;}}
+  if(!flush){
   if(a=="next")index_=step_locked(index_,1);else if(a=="prev")index_=step_locked(index_,-1);else if(a=="play"&&value>=0&&(size_t)value<queue_.size())index_=(size_t)value;else return;
-  paused_=false;stopped_=false;generation++;flush=true;
+  paused_=false;stopped_=false;generation++;flush=true;}
  }}
  if(flush)radio_pcm_flush();if(volume>=0)radio_volume(volume);
 }
@@ -211,7 +221,11 @@ static std::string url_decode(const std::string&s){std::string o;for(size_t i=0;
 static std::string status(){uint32_t ring[8];int ready=radio_game_status(ring);char diag[512];radio_game_diag(diag,sizeof diag);std::lock_guard<std::mutex> lock(mutex_);std::string s="{\"pid\":"+std::to_string(getpid())+",\"state\":"+quote(state_)+",\"title\":"+quote(title_)+",\"error\":"+quote(error_)+",\"url\":"+quote(url_)+",\"index\":"+std::to_string(index_)+",\"next\":"+(queue_.size()>1?std::to_string(step_locked(index_<queue_.size()?index_:0,1)):std::string("-1"))+",\"volume\":"+std::to_string(volume_)+",\"game_ready\":"+(ready?"true":"false")+",\"audio_blocks\":"+std::to_string(ring[6])+",\"name\":"+quote(name_)+",\"lang\":\""+(ui_es()?"es":"en")+"\",\"paused\":"+(paused_?"true":"false")+",\"stopped\":"+(stopped_?"true":"false")+",\"shuffle\":"+(shuffle_?"true":"false")+",\"endless\":"+(endless_?"true":"false")+",\"notify\":"+(notify_?"true":"false")+",\"pos\":"+std::to_string(play_frames_.load()/48000)+[&]{   /* the timeline: the song, or the station's song */
   unsigned pos=(unsigned)(play_frames_.load()/48000),len=(unsigned)length_s_;const StationList *st=index_<queue_.size()?station_of(queue_[index_].id):nullptr;
   if(st){int k=station_song_at(st,pos);if(k>=0){unsigned from=st->songs[k].sec,to=k+1<(int)st->n?st->songs[k+1].sec:len;pos-=from;len=to>from?to-from:0;}}
-  return ",\"tpos\":"+std::to_string(pos)+",\"tlen\":"+std::to_string(len);}()+",\"live_title\":"+quote(live_title_)+",\"live_artist\":"+quote(live_artist_)+",\"history\":["+[&]{std::string h;for(size_t i=0;i<history_.size();i++){if(i)h+=',';h+="{\"id\":"+quote(history_[i].id)+",\"title\":"+quote(history_[i].title)+",\"artist\":"+quote(history_[i].artist)+"}";}return h;}()+"]"+",\"account\":"+account_json()+",\"game\":"+diag+",\"queue\":[";for(size_t i=0;i<queue_.size();i++){if(i)s+=',';s+="{\"id\":"+quote(queue_[i].id)+",\"title\":"+quote(queue_[i].title)+",\"artist\":"+quote(queue_[i].artist)+"}";}return s+"]}";}
+  return ",\"tpos\":"+std::to_string(pos)+",\"tlen\":"+std::to_string(len);}()+",\"live_title\":"+quote(live_title_)+",\"live_artist\":"+quote(live_artist_)+[&]{   /* on a GTA station, its next song (the page's "Up next") */
+  const StationList *st=index_<queue_.size()?station_of(queue_[index_].id):nullptr;if(!st)return std::string();
+  int k=station_song_at(st,(unsigned)(play_frames_.load()/48000));if(k<0||k+1>=(int)st->n)return std::string();
+  return ",\"live_next\":{\"title\":"+quote(st->songs[k+1].title)+",\"artist\":"+quote(st->songs[k+1].artist)+"}";}()+",\"history\":["+[&]{std::string h;for(size_t i=0;i<history_.size();i++){if(i)h+=',';h+="{\"id\":"+quote(history_[i].id)+",\"title\":"+quote(history_[i].title)+",\"artist\":"+quote(history_[i].artist)+"}";}return h;}()+"]"+",\"account\":"+account_json()+",\"game\":"+diag+",\"queue\":[";for(size_t i=0;i<queue_.size();i++){if(i)s+=',';const StationList *qs=station_of(queue_[i].id);   /* a station shows its name and game (loaded from the page, its title was the video id) */
+  s+="{\"id\":"+quote(queue_[i].id)+",\"title\":"+quote(qs?std::string(qs->name):queue_[i].title)+",\"artist\":"+quote(qs?std::string(qs->game):queue_[i].artist)+"}";}return s+"]}";}
 /* one playlist load (its own thread): plays as soon as the first page is in, the rest is added while it plays; a newer
    load (load_gen) stops it. The saved song is looked for in every page until found. */
 static void loader(std::string load,std::string hint,unsigned mine){

@@ -269,7 +269,7 @@ async function update(){try{let s=await(await fetch('/api/status',{cache:'no-sto
  $('qCount').textContent=s.queue.length?s.queue.length+' '+t('songs'):'';$('qSrc').textContent=s.queue.length?(s.name||''):'';
  if(s.url!==lastUrl){lastUrl=s.url;pendingLoad=0;}if(pendingLoad&&Date.now()-pendingLoad>20000)pendingLoad=0;
  qS.loading=!!pendingLoad||/^(Cargando playlist|Loading playlist)/.test(s.state||'');qS.empty=!s.queue.length;
- let nx=s.next>=0?s.queue[s.next]:null;$('upNext').classList.toggle('hidden',!nx||!has||s.next===s.index);if(nx)$('upNextT').textContent=nx.title+(nx.artist?' · '+nx.artist:'');
+ let nx=s.live_next||(s.next>=0?s.queue[s.next]:null);$('upNext').classList.toggle('hidden',!nx||!has||(!s.live_next&&s.next===s.index));if(nx)$('upNextT').textContent=nx.title+(nx.artist?' · '+nx.artist:'');
  let key=JSON.stringify([s.queue.map(q=>q.id+q.title),s.index,s.next,LANG]);if(key!==queueKey){queueKey=key;let list=$('list');list.replaceChildren();
   s.queue.forEach((q,i)=>{let li=songRow(q);li.dataset.s=(q.title+' '+(q.artist||'')).toLowerCase();let nm=document.createElement('span');nm.className='num';nm.textContent=i+1;li.prepend(nm);
    let cls=[];if(i===s.index)cls.push('cur');else if(i===s.next)cls.push('nxt');if(i!==s.index&&i!==s.next&&(s.shuffle||!(i>s.index&&i<=s.index+5)))cls.push('far');li.className=cls.join(' ');

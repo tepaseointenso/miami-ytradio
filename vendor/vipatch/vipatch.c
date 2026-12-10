@@ -2455,6 +2455,7 @@ static int g_ic_wait_log; static int64_t g_ic_retry;
    Textures are kept per key (at most IC_MAX per game; never freed, the game owns them), so going back is a pointer
    write. radio_icon_set() hands a picture over from the player (any thread); ri_icon() takes it when no step runs. */
 #define IC_MAX 48
+#define IC_PIN 0x100                          /* standing use count on each picture of ours (see ri_icon) */
 static struct { char key[96]; uint64_t tex; } g_icc[IC_MAX];
 static int g_icn, g_ic_have;                  /* cached textures; 1 = g_ic_tex is a good texture of ours */
 static uint8_t g_ic_buf[65536]; static const uint8_t *g_ic_pix; static char g_ic_key[96];
@@ -2550,6 +2551,21 @@ static uint64_t ic_check_tex(uint64_t img, uint64_t tex) {
     }
     return g;
 }
+/* vi-ytm 1.0.6 (REA on the game dump, 2026-12-10): a dropped row hands its slot texture to 0xC87990, which takes 1 off
+   the u16 use count at +0x46 (lock xadd) and frees the texture only at 0; the game raises it with lock incw +0x46 wherever
+   it keeps one. Ours went into the slot without one, so a dropped row took it to 0 and freed memory that is not the
+   game's (int 0x41 there). A standing count of IC_PIN keeps ours from ever reaching 0: a drop only takes 1 off. Added
+   once, as soon as the texture is made (nothing of the game holds it yet); a picture from an earlier payload that has it
+   already is left as it is. 0 = done, 1 = the picture is not used. */
+static int ic_pin(uint64_t g) {
+    uint16_t c = 0;
+    if (rc_rd(g + 0x46, &c, 2) || c >= 0x8000) { lg("Radio icon: use count of %llx not readable or odd (%u): The Vault icon stays", (unsigned long long)g, c); return 1; }
+    if (c >= IC_PIN / 2) { lg("Radio icon: use count of %llx is %u, kept already", (unsigned long long)g, c); return 0; }
+    uint16_t p = (uint16_t)(c + IC_PIN);
+    if (rc_wr(g + 0x46, &p, 2)) { lg("Radio icon: use count of %llx not written: The Vault icon stays", (unsigned long long)g); return 1; }
+    lg("Radio icon: use count of %llx %u -> %u (kept by us)", (unsigned long long)g, c, p);
+    return 0;
+}
 /* vi-ytm 1.0.6 (console 2026-12-10: the game closed while a station's picture was being made with the wheel open, during a
    live label hop): pictures are made and swapped only with every wheel closed for 1.5 s, no label hop running or just
    done, and the game not paused. The wheel takes its icon when it opens, so nothing is lost: the next open shows it. */
@@ -2589,6 +2605,7 @@ static void ri_icon(void) {
         if (img && done == 3) {                       /* texture made by an earlier payload in this game */
             g_ic = -1; g_ic_img = img;
             { uint64_t t = ic_check_tex(img, tex); if (!t) return; g_ic_tex = t; }
+            if (ic_pin(g_ic_tex)) { g_ic_tex = 0; return; }
             g_ic = 2; g_ic_wait_log = 0; snprintf(g_ic_key, sizeof g_ic_key, "earlier"); ic_cache(g_ic_tex);
             lg("Radio icon: texture %llx from an earlier payload in this game", (unsigned long long)g_ic_tex); return;
         }
@@ -2674,6 +2691,7 @@ static void ri_icon(void) {
         g_ic = -1;
         phys_rw(g_base + RI_IC + 0x20, &tex, 8, 0);
         { uint64_t t = ic_check_tex(g_ic_img, tex); if (!t) return; g_ic_tex = t; }
+        if (ic_pin(g_ic_tex)) { g_ic_tex = 0; return; }
         g_ic = 2; g_ic_wait_log = 0; ic_cache(g_ic_tex);
         lg("Radio icon: texture %llx made in %lld ms, grcTexture %llx 128x128 (%s, %d kept)", (unsigned long long)tex, (long long)(now_ms() - g_ic_t),
            (unsigned long long)g_ic_tex, g_ic_key, g_icn);

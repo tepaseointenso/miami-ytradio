@@ -1677,7 +1677,7 @@ static void rc_pad(void) {
        counts if the wheel was open on Custom within the last 300 ms. A press = one trigger held 2 polls OR a quick tap
        (one trigger for 1 poll, then released). After a skip both triggers must be up for 60 ms (analog flicker gave
        prev + next pairs; was 150), plus 100 ms between skips (was 400: fast taps were lost). */
-    static uint32_t trig; static int trig_n, trig_done, trig_ok, view; static int64_t trig_lock, trig_up, wheel_seen;
+    static uint32_t trig; static int trig_n, trig_done, trig_ok, view; static int64_t trig_lock, trig_up, wheel_seen, hold_at;
     int64_t now = now_ms();
     int w = wheel_on_custom();
     if (w) { wheel_seen = now; view = w; g_tt_view = w; }
@@ -1695,7 +1695,7 @@ static void rc_pad(void) {
     } else {
         if (!t && trig && trig_n == 1 && !trig_done) { fire = 1; which = trig; }   /* quick tap, already released */
         if (!t) { if (!trig_up) trig_up = now; if (now - trig_up >= 60) trig_done = 0; } else trig_up = 0;   /* vi-ytm: was 150 (fast taps lost) */
-        trig = 0; trig_n = 0;
+        trig = 0; trig_n = 0; hold_at = 0;
     }
     if (fire && trig_ok && now >= trig_lock && wheel_seen && now - wheel_seen <= 300) {
         int r2 = which == 2;
@@ -1705,7 +1705,14 @@ static void rc_pad(void) {
            0.5 s without presses, never at the press. */
         player_cmd(r2 ? "wnext" : "wprev");
         trig_lock = now + 100; trig_done = 1;   /* vi-ytm: was 400 (fast taps were lost); both triggers up 60 ms between presses */
+        hold_at = now + 700;
         lg("Radio: wheel open on Custom: %s: %s song", r2 ? "R2" : "L2", r2 ? "next" : "previous");
+    }
+    /* vi-ytm 1.0.6: the trigger kept down 0.7 s = the next / previous GTA station (the payload ignores it on other
+       playlists), one more every 0.9 s while held */
+    if (trig_done && hold_at && (t == 1 || t == 2) && t == trig && trig_ok && now >= hold_at && wheel_seen && now - wheel_seen <= 300) {
+        player_cmd(t == 2 ? "snext" : "sprev"); hold_at = now + 900;
+        lg("Radio: wheel open on Custom: %s held: %s station", t == 2 ? "R2" : "L2", t == 2 ? "next" : "previous");
     }
     /* vi-ytm 1.0.4: Square (0x80, the pad's bit order: L2 R2 L1 R1 Triangle Circle Cross Square ... L3 0x200 ... Left
        0x8000) on the open wheel turns shuffle on / off; one toggle per press (was Triangle 0x10: user's choice) */

@@ -172,6 +172,11 @@ botones vuelven al juego: cambiar de arma, abrir el maletero o acelerar nunca ca
 R2 / L2 varias veces seguidas: la rueda muestra cada canción al momento y la música cambia
 medio segundo después de la última pulsación. Lo mismo funciona en las radios que encuentras por el mapa.
 
+Con una **emisora GTA** sonando, un toque de **R2** / **L2** salta a la siguiente canción dentro de la emisora (o
+vuelve al inicio de la actual, y luego a la anterior). **Mantén R2 / L2** para pasar a la emisora GTA siguiente /
+anterior: mientras lo mantienes, la rueda va mostrando las emisoras una a una y al soltar suena la que se ve. Cada
+emisora empieza «en directo», en la canción que estaría sonando en ese momento, como al sintonizar una radio de verdad.
+
 <div align="center"><img src="docs/images/web-es.jpg" width="66%" alt="Página de configuración">&nbsp;<img src="docs/images/web-phone-es.jpg" width="23%" alt="Página de configuración en el móvil"></div>
 
 ### Privacidad

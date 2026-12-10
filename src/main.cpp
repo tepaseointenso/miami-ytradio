@@ -15,6 +15,7 @@
 #include <thread>
 #include <future>
 #include <chrono>
+#include <ctime>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -80,12 +81,49 @@ static std::string string_get(yyjson_val *v,const char*k){auto*x=yyjson_obj_get(
 static void save_locked(){std::string s="{\"url\":"+quote(url_)+",\"volume\":"+std::to_string(volume_)+",\"index\":"+std::to_string(index_)+",\"track\":"+quote(index_<queue_.size()?queue_[index_].id:std::string())+",\"name\":"+quote(name_)+",\"shuffle\":"+(shuffle_?"true":"false")+",\"endless\":"+(endless_?"true":"false")+",\"notify\":"+(notify_?"true":"false")+",\"pos\":"+std::to_string(play_frames_.load()/48000)+"}";FILE*f=fopen("/data/vi-ytm/settings.json.tmp","w");if(f){bool ok=fwrite(s.data(),1,s.size(),f)==s.size();if(fclose(f))ok=false;if(ok)rename("/data/vi-ytm/settings.json.tmp","/data/vi-ytm/settings.json");}}
 static void load_settings(){FILE*f=fopen("/data/vi-ytm/settings.json","r");if(!f)return;char b[4096];size_t n=fread(b,1,sizeof b,f);fclose(f);yyjson_doc*d=yyjson_read(b,n,0);if(!d)return;auto*r=yyjson_doc_get_root(d);pending_=string_get(r,"url");auto*v=yyjson_obj_get(r,"volume");if(yyjson_is_int(v))volume_=std::max(0,std::min(200,(int)yyjson_get_int(v)));radio_volume_shown(volume_);auto*ix=yyjson_obj_get(r,"index");if(yyjson_is_int(ix)&&yyjson_get_int(ix)>=0)saved_index_=(size_t)yyjson_get_int(ix);saved_track_=string_get(r,"track");name_=string_get(r,"name");shuffle_=yyjson_get_bool(yyjson_obj_get(r,"shuffle"));radio_shuffle_shown(shuffle_);auto*en=yyjson_obj_get(r,"endless");if(yyjson_is_bool(en))endless_=yyjson_get_bool(en);notify_=yyjson_get_bool(yyjson_obj_get(r,"notify"));
  auto*ps=yyjson_obj_get(r,"pos");if(yyjson_is_int(ps)&&yyjson_get_int(ps)>0&&!saved_track_.empty()){resume_id_=saved_track_;resume_frames_=(unsigned long long)yyjson_get_int(ps)*48000;}yyjson_doc_free(d);radio_station_name(name_.c_str());}
+/* vi-ytm 1.0.6, GTA stations (stations.h): a tap of R2 / L2 moves between the songs inside the station (st_song_: the song
+   to jump to, -1 = none), held it moves between the stations (st_pick_: index in STATIONS, -1 = none). The wheel shows the
+   choice at once; it plays 0.5 s after the last press (switch_due), like a song change. */
+static int st_song_=-1,st_pick_=-1;
+static unsigned st_now_sec(){return (unsigned)(play_frames_.load()/48000);}
+/* a station loaded from the web page or the wheel starts "live": in the song that would be playing now if it had been
+   on the air all along (the clock, modulo the recording's length), like tuning in a real radio */
+static void station_live_locked(const StationList *st){
+ if(!st||!st->n)return;unsigned len=st->songs[st->n-1].sec+240,at=(unsigned)(time(nullptr)%len);int k=station_song_at(st,at);
+ resume_id_=st->id;resume_frames_=(unsigned long long)(k>0?st->songs[k].sec:0)*48000;
+}
+static void station_load_locked(const StationList *st){
+ pending_=std::string("https://www.youtube.com/watch?v=")+st->id;pending_name_=st->name;generation++;station_live_locked(st);
+}
 static void wheel_step(int dir){
- Track t;{std::lock_guard<std::mutex> lock(mutex_);if(queue_.empty())return;index_=step_locked(index_,dir);t=queue_[index_];switch_at_=steady_ms()+500;}
- radio_track_preview(t.title.c_str(),t.artist.c_str());
+ Track t;std::string pt,pa;
+ {std::lock_guard<std::mutex> lock(mutex_);if(queue_.empty())return;
+  const StationList *st=index_<queue_.size()?station_of(queue_[index_].id):nullptr;
+  if(st&&st_pick_<0){   /* inside the station: next song, or the start of this one / the previous one */
+   int cur=station_song_at(st,st_now_sec()),k=st_song_>=0?st_song_:cur;
+   if(dir>0)k++;else if(st_song_>=0||cur<0||st_now_sec()-st->songs[cur].sec<5)k--;
+   if(k<0)k=0;
+   if(k<(int)st->n){st_song_=k;switch_at_=steady_ms()+500;pt=st->songs[k].title;pa=st->songs[k].artist;}
+   else st_song_=-1;    /* past the last song: the next item of the queue */
+  }
+  if(pt.empty()){index_=step_locked(index_,dir);t=queue_[index_];switch_at_=steady_ms()+500;pt=t.title;pa=t.artist;}
+ }
+ radio_track_preview(pt.c_str(),pa.c_str());
+}
+/* R2 / L2 held on the wheel: the next / previous GTA station (only while one plays); every repeat moves one more */
+static void station_step(int dir){
+ std::string pt,pa;
+ {std::lock_guard<std::mutex> lock(mutex_);if(index_>=queue_.size())return;const StationList *cur=station_of(queue_[index_].id);
+  if(!cur&&st_pick_<0)return;
+  int n=(int)(sizeof STATIONS/sizeof STATIONS[0]),i=st_pick_>=0?st_pick_:(int)(cur-STATIONS);
+  i=(i+(dir>0?1:n-1))%n;st_pick_=i;st_song_=-1;switch_at_=steady_ms()+800;pt=STATIONS[i].name;pa=STATIONS[i].game;}
+ radio_track_preview(pt.c_str(),pa.c_str());yt::log::line("wheel: station %s",pt.c_str());
 }
 /* the pending R2 / L2 choice starts playing (from the player thread) */
-static void switch_due(){long long at=switch_at_.load();if(!at||steady_ms()<at)return;bool go=false;{std::lock_guard<std::mutex> lock(mutex_);if(switch_at_.load()==at){switch_at_=0;paused_=false;stopped_=false;generation++;go=true;}}if(go)radio_pcm_flush();}
+static void switch_due(){long long at=switch_at_.load();if(!at||steady_ms()<at)return;bool go=false;{std::lock_guard<std::mutex> lock(mutex_);if(switch_at_.load()==at){switch_at_=0;paused_=false;stopped_=false;
+  if(st_pick_>=0){station_load_locked(&STATIONS[st_pick_]);st_pick_=-1;}
+  else{if(st_song_>=0&&index_<queue_.size()){const StationList *st=station_of(queue_[index_].id);if(st&&st_song_<(int)st->n){resume_id_=st->id;resume_frames_=(unsigned long long)st->songs[st_song_].sec*48000;}}st_song_=-1;generation++;}
+  go=true;}}if(go)radio_pcm_flush();}
 static void action(const std::string&a,int value){
  bool flush=false;int volume=-1;
  {std::lock_guard<std::mutex> lock(mutex_);
@@ -165,7 +203,7 @@ static void skip_or_stop(size_t idx,unsigned epoch,const std::string&why,const c
  else{fails_=0;state_=state;stopped_=true;}
 }
 static void player(){
- std::future<Song> ahead;std::string ahead_id;std::shared_ptr<std::atomic<unsigned>> ahead_cancel;
+ std::future<Song> ahead;std::string ahead_id;Song last_song;std::shared_ptr<std::atomic<unsigned>> ahead_cancel;
  for(;;){unsigned epoch;Track track;size_t idx;std::string load,hint;
   {std::lock_guard<std::mutex> lock(mutex_);epoch=generation.load();load=pending_;pending_.clear();hint=pending_name_;pending_name_.clear();if(!load.empty())state_=L("Cargando playlist","Loading playlist");}
   if(!load.empty()){std::thread(loader,load,hint,++load_gen).detach();continue;}
@@ -173,23 +211,30 @@ static void player(){
   if(track.id.empty()){switch_due();wait_ms(100);continue;}
   if(track.title!=track.id){radio_track_title(track.title.c_str(),track.artist.c_str());std::lock_guard<std::mutex> lock(mutex_);title_=track.title;}
   Song song;
-  if(ahead.valid()){if(ahead_id!=track.id)ahead_cancel->store(1);auto cached=ahead.get();if(ahead_id==track.id&&!cached.bytes.empty())song=std::move(cached);}
+  if(!last_song.bytes.empty()&&last_song.track.id==track.id)song=std::move(last_song);   /* same recording again (a jump inside a station): no new download */
+  last_song=Song{};
+  if(song.bytes.empty()&&ahead.valid()){if(ahead_id!=track.id)ahead_cancel->store(1);auto cached=ahead.get();if(ahead_id==track.id&&!cached.bytes.empty())song=std::move(cached);}
   if(song.bytes.empty()&&generation.load()==epoch)song=source_song(track,generation,epoch);
   if(generation.load()!=epoch)continue;
   if(song.bytes.empty()){skip_or_stop(idx,epoch,song.error,L("No se pudo reproducir la cancion","Could not play the song"));continue;}
   /* endless radio: the last song of the queue started, so what YouTube plays after it is added now (while it plays) */
   {bool at_end=false;{std::lock_guard<std::mutex> lock(mutex_);size_t n=queue_.size();if(endless_&&n&&idx<n){if(!shuffle_)at_end=idx+1==n;else{sync_order_locked();at_end=!order_.empty()&&order_.back()==idx;}}}
+   static std::string endless_done;if(at_end&&endless_done==track.id)at_end=false;if(at_end)endless_done=track.id;
+   if(at_end&&station_of(track.id)){const StationList *st=station_of(track.id);int n=(int)(sizeof STATIONS/sizeof STATIONS[0]);const StationList &nx=STATIONS[((st-STATIONS)+1)%n];
+    std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch){bool have=false;for(auto&t:queue_)if(t.id==nx.id)have=true;if(!have){queue_.push_back({nx.id,nx.name,nx.game});if(shuffle_)sync_order_locked();yt::log::line("endless radio: next station %s",nx.name);}}at_end=false;}
    if(at_end){auto more=source_related(track.id,song.length_s>=20*60);std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch&&!more.empty()){std::set<std::string> have;for(auto&t:queue_)have.insert(t.id);size_t added=0;
     for(auto&t:more)if(queue_.size()<2000&&have.insert(t.id).second){queue_.push_back(t);added++;}if(shuffle_)sync_order_locked();yt::log::line("endless radio: %zu songs added after %s",added,track.id.c_str());}}}
   unsigned long long skip=0;
   Track next;{std::lock_guard<std::mutex> lock(mutex_);if(generation.load()!=epoch)continue;title_=song.track.title;state_=L("Reproduciendo","Playing");next=queue_[step_locked(idx,1)];
-   if(!resume_id_.empty()){if(resume_id_==track.id)skip=resume_frames_;resume_id_.clear();resume_frames_=0;}
+   if(!resume_id_.empty()&&resume_id_==track.id){skip=resume_frames_;resume_id_.clear();resume_frames_=0;}   /* only for that song: a load in progress may start the old queue for a moment */
    play_frames_=skip;fails_=0;
    if(history_.empty()||history_.front().id!=song.track.id){history_.insert(history_.begin(),song.track);if(history_.size()>50)history_.pop_back();}
    save_locked();}
-  if(notify_){std::string m="♪ "+song.track.title+(song.track.artist.empty()?"":" · "+song.track.artist);radio_notify(m.c_str());}
+  if(notify_&&!station_of(song.track.id)){std::string m="♪ "+song.track.title+(song.track.artist.empty()?"":" · "+song.track.artist);radio_notify(m.c_str());}
   if(skip)yt::log::line("resuming %s at %llu s",track.id.c_str(),skip/48000);
-  ahead_id=next.id;ahead_cancel=std::make_shared<std::atomic<unsigned>>(0);{auto tok=ahead_cancel;ahead=std::async(std::launch::async,[next,tok]{return source_song(next,*tok,0);});}
+  if(!(ahead.valid()&&ahead_id==next.id)&&next.id!=song.track.id){   /* already on its way (a jump inside a station restarts this one) */
+   if(ahead.valid()){ahead_cancel->store(1);ahead.get();}
+   ahead_id=next.id;ahead_cancel=std::make_shared<std::atomic<unsigned>>(0);{auto tok=ahead_cancel;ahead=std::async(std::launch::async,[next,tok]{return source_song(next,*tok,0);});}}
   const StationList *sl=station_of(song.track.id);int live_k=-2;std::string disp_title=song.track.title,disp_artist=song.track.artist;
   {std::lock_guard<std::mutex> lock(mutex_);live_title_.clear();live_artist_.clear();}
   radio_track_title(disp_title.c_str(),disp_artist.c_str());
@@ -205,6 +250,7 @@ static void player(){
         if(notify_){std::string m="♪ "+disp_title+(disp_artist.empty()?"":" · "+disp_artist);radio_notify(m.c_str());}}}}if(pf/480000!=(pf-(unsigned long long)n)/480000){std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch)save_locked();}radio_volume(volume);if(!switch_at_.load())radio_track_title(disp_title.c_str(),disp_artist.c_str());std::lock_guard<std::mutex> lock(mutex_);fails_=0;state_=L("Reproduciendo","Playing");}else{if(n<0){std::lock_guard<std::mutex> lock(mutex_);state_=L("Esperando radio del juego","Waiting for the game's radio");}wait_ms(5);}
    }return true;
   },error,start_s,&seeked);
+  if(station_of(song.track.id))last_song=std::move(song);   /* kept for a jump inside the station (R2 / L2) */
   bool failed=false;
   {std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch){if(done){play_frames_=0;if(switch_at_.load())switch_at_=0;else index_=step_locked(idx,1);}else failed=!stopped_;}}
   if(failed)skip_or_stop(idx,epoch,error,L("Error de audio","Audio error"));
@@ -222,7 +268,7 @@ static void request(int fd){
  if(!post){reply(fd,405,"text/plain",L("Metodo no permitido","Method not allowed"));return;}
  size_t length=0;bool marker=false;for(size_t p=first+2;p<end;){auto e=raw.find("\r\n",p);auto h=raw.substr(p,e-p);if(!strncasecmp(h.c_str(),"Content-Length:",15)){char*tail=nullptr;long n=strtol(h.c_str()+15,&tail,10);if(n<0||n>4096||!tail||*tail){reply(fd,413,"text/plain",L("Solicitud demasiado grande","Request too large"));return;}length=(size_t)n;}if(!strncasecmp(h.c_str(),"X-VI-YTM:",9)){auto value=h.substr(9);value.erase(0,value.find_first_not_of(" \t"));if(value=="1")marker=true;}p=e+2;}
  if(!marker){reply(fd,403,"text/plain",L("Cabecera requerida","Header required"));return;}size_t body_at=end+4;while(raw.size()-body_at<length){ssize_t n=recv(fd,chunk,std::min(sizeof chunk,length-(raw.size()-body_at)),0);if(n<=0)return;raw.append(chunk,(size_t)n);}yyjson_doc*d=yyjson_read(raw.data()+body_at,length,0);if(!d){reply(fd,400,"text/plain",L("JSON no valido","Invalid JSON"));return;}auto*r=yyjson_doc_get_root(d);bool valid=false;
- if(path=="/api/load"){auto u=string_get(r,"url");if(!source_id(u,"list").empty()||source_id(u,"v").size()==11){std::lock_guard<std::mutex> lock(mutex_);pending_=u;pending_name_=string_get(r,"name").substr(0,120);generation++;valid=true;}}
+ if(path=="/api/load"){auto u=string_get(r,"url");if(!source_id(u,"list").empty()||source_id(u,"v").size()==11){std::lock_guard<std::mutex> lock(mutex_);pending_=u;pending_name_=string_get(r,"name").substr(0,120);generation++;station_live_locked(station_of(source_id(u,"v")));valid=true;}}
  else if(path=="/api/playnow"){auto id=string_get(r,"id");if(source_id(id,"v").size()==11){play_now({id,string_get(r,"title").substr(0,200),string_get(r,"artist").substr(0,120)});valid=true;}}
  else if(path=="/api/playnext"){auto id=string_get(r,"id");if(source_id(id,"v").size()==11){play_next({id,string_get(r,"title").substr(0,200),string_get(r,"artist").substr(0,120)});valid=true;}}
  else if(path=="/api/account/login"){account_login();valid=true;}
@@ -230,7 +276,7 @@ static void request(int fd){
  else if(path=="/api/action"){auto a=string_get(r,"action");int v=(int)yyjson_get_int(yyjson_obj_get(r,"value"));if(a=="next"||a=="prev"||a=="pause"||a=="resume"||a=="stop"||a=="play"||a=="volume"||a=="shuffle"||a=="endless"||a=="notify"||a=="remove"||a=="up"||a=="down"){action(a,v);valid=true;}else if(a=="like"){like_current();valid=true;}}
  yyjson_doc_free(d);if(valid){if(path=="/api/load")radio_pcm_flush();reply(fd,200,"application/json","{\"ok\":true}");}else reply(fd,400,"text/plain",L("Solicitud no valida","Invalid request"));
 }
-static void controls(int fd){for(;;){char b[128];sockaddr_in peer{};socklen_t len=sizeof peer;ssize_t n=recvfrom(fd,b,sizeof b-1,0,(sockaddr*)&peer,&len);if(n<=0)continue;b[n]=0;std::string c=b;auto e=c.find_first_of("\r\n");if(e!=std::string::npos)c.resize(e);if(c=="wnext"||c=="wprev")wheel_step(c=="wnext"?1:-1);else if(c=="next"||c=="prev"||c=="pause"||c=="resume"||c=="stop")action(c,0);else if(c.rfind("vol ",0)==0)action("volume",atoi(c.c_str()+4));else if(c=="shuf")action("shuffle",-1);else if(c=="vstep")action("vstep",0);else if(c=="like")like_current();else if(c=="quit"){yt::log::line("quit requested by a newer instance");radio_game_quiesce();_exit(0);}else if(c=="status"){std::string s=status();sendto(fd,s.data(),s.size(),0,(sockaddr*)&peer,len);}}}
+static void controls(int fd){for(;;){char b[128];sockaddr_in peer{};socklen_t len=sizeof peer;ssize_t n=recvfrom(fd,b,sizeof b-1,0,(sockaddr*)&peer,&len);if(n<=0)continue;b[n]=0;std::string c=b;auto e=c.find_first_of("\r\n");if(e!=std::string::npos)c.resize(e);if(c=="wnext"||c=="wprev")wheel_step(c=="wnext"?1:-1);else if(c=="snext"||c=="sprev")station_step(c=="snext"?1:-1);else if(c=="next"||c=="prev"||c=="pause"||c=="resume"||c=="stop")action(c,0);else if(c.rfind("vol ",0)==0)action("volume",atoi(c.c_str()+4));else if(c=="shuf")action("shuffle",-1);else if(c=="vstep")action("vstep",0);else if(c=="like")like_current();else if(c=="quit"){yt::log::line("quit requested by a newer instance");radio_game_quiesce();_exit(0);}else if(c=="status"){std::string s=status();sendto(fd,s.data(),s.size(),0,(sockaddr*)&peer,len);}}}
 /* the console's LAN address: a UDP socket "connected" to an outside address (nothing is sent) gets the address of the
    interface that would be used; 0.0.0.0 / failure = no network yet */
 static std::string lan_ip(){int s=socket(AF_INET,SOCK_DGRAM,0);if(s<0)return "";sockaddr_in a{};a.sin_family=AF_INET;a.sin_port=htons(53);a.sin_addr.s_addr=htonl(0x08080808);std::string ip;

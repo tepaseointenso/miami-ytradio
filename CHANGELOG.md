@@ -7,7 +7,8 @@
   game pauses it too.
 - 🎙️ **Stations from other games.** A new *GTA Radios* tab on the page plays full radio stations of GTA Vice City,
   San Andreas, IV and V, with their DJs and ads, from recordings published on YouTube. Long recordings (hours) now play, and the wheel and the page show the
-  song really playing inside the station at each moment.
+  song really playing inside the station at each moment. On the wheel, a tap of R2 / L2 changes the song inside the
+  station and holding R2 / L2 changes the station; each station starts "live", like tuning in a real radio.
 - ♾️ **Endless radio.** When the queue ends, the radio carries on with similar songs (or other stations) instead of
   starting over. It can be turned off on the page.
 - ♥ **Like.** Hold □ Square on the wheel, or tap the heart on the page, to add the song to your Liked Music.

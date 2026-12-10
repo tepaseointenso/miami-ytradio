@@ -1,5 +1,5 @@
 #pragma once
-// The settings page. Its texts follow the console's language ("lang" in /api/status: es or en).
+// The settings page. Its texts follow the game's language (the console's until known) ("lang" in /api/status: es or en).
 static const char WEB_UI[]=R"HTML(<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#3B146B"><title>Miami YTRadio</title>
 <style>
 :root{--card:rgba(52,16,96,.52);--card2:rgba(40,10,78,.5);--line:rgba(255,190,220,.16);--text:#fff4f8;--mute:#e0bfd6;--acc:#C9349B;--acc2:#FF9B55;--pink:#F36A78;--sun:#FFB458;--ok:#5ef2c0;--warn:#FFB458;--glass:blur(16px) saturate(1.25)}

@@ -65,7 +65,7 @@ también una mejor calidad de sonido.
 | 📋 **Cola e historial** | La cola siempre a la vista en la página (al lado de todo en el ordenador, justo después de «Sonando ahora» en el móvil), con la canción que suena y la siguiente marcadas y un buscador para playlists largas. Sube o baja canciones, quítalas, pon un resultado de búsqueda a continuación y mira las últimas 50 canciones que sonaron. |
 | 🔔 **Avisos de canción** *(opcional)* | Una notificación en la consola con cada canción nueva. |
 | 📱 **App en la pantalla de inicio** | El icono *Miami YTRadio* abre el navegador de la consola con un código QR, para configurarla desde el móvil en segundos. |
-| 🌐 **Español e inglés** | La página, las notificaciones y los textos de la rueda siguen el idioma de la consola. |
+| 🌐 **Español e inglés** | La página, las notificaciones y los textos de la rueda siguen el idioma del juego (el de la consola hasta que abres la rueda de radio por primera vez). |
 
 <div align="center"><img src="docs/images/app-qr-es.jpg" width="72%" alt="La app de la pantalla de inicio: un código QR para configurar la radio desde el móvil"></div>
 

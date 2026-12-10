@@ -11,12 +11,16 @@
    First view (vi-ytm 1.0.4): for the station name, song and artist the hook also puts the payload's current text
    (LBL_PTR, TT_PTRS; 0 = none yet) in the object right away, so the wheel never shows the hidden station's own name or
    song before the payload's loop gets to it.
+   Game language (vi-ytm 2.0.1): for key 0x9AB3B1B1 (the wheel's "Vehicle" label, "Vehículo" in Spanish) the hook records
+   the real text object (LANG_OBJ); the payload reads its words to follow the game's language instead of the console's.
    Every other key goes straight to the original code. */
 .text
 .global radio_name_hook
 radio_name_hook:
  cmpl $0xfd094486,%esi
  je station
+ cmpl $0x9ab3b1b1,%esi
+ je langkey
  movl TT_KEYS(%rip),%eax
  testl %eax,%eax
  jz original
@@ -38,6 +42,12 @@ artist_alt:
  movq TT_OBJS+8(%rip),%rax
  testq %rax,%rax
  jz original
+ ret
+langkey:
+ subq $8,%rsp
+ call original
+ addq $8,%rsp
+ movq %rax,LANG_OBJ(%rip)
  ret
 station:
  subq $8,%rsp

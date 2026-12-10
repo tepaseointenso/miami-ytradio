@@ -6,6 +6,8 @@
 #undef main
 #include <pthread.h>
 #include "radio_game.h"
+#include <sys/stat.h>
+#include <unistd.h>
 #include "namehook.h"
 void radio_shuffle_shown(int on){g_tt_shuffle=on?1:0;}   /* the wheel line under the artist (ri_tt) */
 void radio_volume_shown(int v){g_tt_vol=v;}              /* low / medium / high on the same line */
@@ -110,6 +112,7 @@ int radio_game_status(uint32_t v[8]){pthread_mutex_lock(&radio_mutex);struct str
 static void name_jmp(uint8_t j[8],uint32_t cave){int32_t rel=(int32_t)(cave-(NAME_SITE+5));j[0]=0xe9;memcpy(j+1,&rel,4);j[5]=j[6]=j[7]=0x90;}
 static int name_install(void){
  const uint64_t cave=g_base+NAME_CAVE,site=g_base+NAME_SITE;
+ {static const uint64_t z0=0;phys_rw(g_base+0xE805F00u,(void*)&z0,8,1);}   /* game language object: a new game looks it up again */
  static const uint8_t orig[8]={0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56};
  uint8_t cur[8],jmp[8],old_jmp[8];name_jmp(jmp,NAME_CAVE);name_jmp(old_jmp,NAME_CAVE_OLD);
  if(phys_rw(site,cur,8,0)){lg("radio name: lookup site unreadable");return 0;}
@@ -147,6 +150,17 @@ static int radio_patches_active(void){
  }
  return 1;
 }
+/* Game language (vi-ytm 2.0.1): the names hook records the game's text object for the wheel's "Vehicle" label (key
+   0x9AB3B1B1) at LANG_OBJ. Its words say the language the game is set to, which may differ from the console's: "Vehículo"
+   = Spanish (Spain and Latin America), any other text = English. Until the game has looked that text up (the radio wheel
+   opened once), and in a game left before that, the console's language stays (lang.c). */
+#define LANG_OBJ 0xE805F00u
+static void game_lang_tick(void){
+ uint64_t obj=0,vt=0,str=0;char t[24]={0};
+ if(phys_rw(g_base+LANG_OBJ,&obj,8,0)||!obj||rc_rd(obj,&vt,8)||vt!=g_base+0xA7B7D20u-0x400000u||rc_rd(obj+8,&str,8)||!str||rc_rd(str,t,sizeof t-1)||!t[0])return;
+ int es=!strncmp(t,"Veh\xc3\xad",5);
+ if(es!=ui_game_es){ui_game_es=es;lg("game language: %s (wheel text \"%s\")",es?"Spanish":"English",t);}
+}
 void *radio_game_run(void *unused){
  (void)unused;g_log=fopen(DIR_ "/payload.log","w");lg("Miami YTRadio native radio-only adapter; firmware %08x",kernel_get_fw_version());
  for(unsigned i=0;i<sizeof GROUPS/sizeof GROUPS[0];i++)g_on[i]=!strcmp(GROUPS[i].name,"Custom radio");
@@ -183,7 +197,7 @@ void *radio_game_run(void *unused){
    pthread_mutex_unlock(&radio_mutex);
   }
   int64_t slow=0,fast=0,icon_t=0;
-  while(find_game()==pid){pthread_mutex_lock(&radio_mutex);if(ready){int64_t t=now_ms();if(t>=slow){slow=t+1000;rc_tick();ring_guard();audio_diag(t);}if(t>=fast){fast=t+250;rc_fast();}rc_pad();if(name_ready&&g_rc_state==2&&g_ri==1){name_prefill();ri_label();ri_tt();lv_tick();if(t>=icon_t){icon_t=t+250;ri_icon();}ic_follow();}}pthread_mutex_unlock(&radio_mutex);usleep(50000);}
+  while(find_game()==pid){pthread_mutex_lock(&radio_mutex);if(ready){int64_t t=now_ms();if(t>=slow){slow=t+1000;rc_tick();ring_guard();audio_diag(t);game_lang_tick();}if(t>=fast){fast=t+250;rc_fast();}rc_pad();if(name_ready&&g_rc_state==2&&g_ri==1){name_prefill();ri_label();ri_tt();lv_tick();if(t>=icon_t){icon_t=t+250;ri_icon();}ic_follow();}}pthread_mutex_unlock(&radio_mutex);usleep(50000);}
   pthread_mutex_lock(&radio_mutex);radio_attached=0;g_game=0;g_pid=-1;g_own=0;g_cr3=0;g_proc=0;pthread_mutex_unlock(&radio_mutex);   /* vi-ytm 1.0.5: never walk the closed game's page tables */
  }
  return NULL;

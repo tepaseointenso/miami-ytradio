@@ -4,5 +4,6 @@ TT_KEYS = 0xE805A00;
 TT_OBJS = 0xE805A10;
 TT_PTRS = 0xE805A20;
 LBL_PTR = 0xE805A30;
+LANG_OBJ = 0xE805F00;
 NAME_RETURN = 0x1F6B348;
 SECTIONS { . = 0xE803400; .text : { *(.text) } /DISCARD/ : { *(.comment) *(.note*) } }

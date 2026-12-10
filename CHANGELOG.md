@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.0.1
+
+- 🌐 **The radio speaks the game's language.** The wheel texts (Shuffle, Previous / Next, Volume), the page and the
+  notifications now follow the language set in the game instead of the console's: a console in English with the game
+  in Spanish shows *Aleatorio* and *Siguiente*. Until you first open the radio wheel in a session the console's
+  language is used.
+
 ## v2.0
 
 ### 🎧 Podcasts

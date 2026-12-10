@@ -64,7 +64,7 @@ better sound quality.
 | 📋 **Queue and history** | The queue is always in view on the page (beside everything else on a computer, right after "Now playing" on a phone), with the song playing and the next one marked and a search box for long playlists. Move songs up or down, remove them, add a search result to play next, and see the last 50 songs played. |
 | 🔔 **Song notifications** *(optional)* | A console notification with each new song. |
 | 📱 **Home screen app** | A *Miami YTRadio* tile opens the console's browser with a QR code, so you can set it up from your phone in seconds. |
-| 🌐 **English and Spanish** | The page, notifications and wheel texts follow the console's language. |
+| 🌐 **English and Spanish** | The page, notifications and wheel texts follow the game's language (the console's until you first open the radio wheel). |
 
 <div align="center"><img src="docs/images/app-qr-en.jpg" width="72%" alt="The home screen app: a QR code to set up the radio from a phone"></div>
 

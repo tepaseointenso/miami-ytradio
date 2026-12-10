@@ -185,7 +185,8 @@ static void loader(std::string load,std::string hint,unsigned mine){
   queue_=tracks;if(first){index_=shuffle_&&!restoring?std::uniform_int_distribution<size_t>(0,tracks.size()-1)(rng_):0;order_.clear();}
   if(restoring)for(size_t i=0;i<queue_.size();i++)if(queue_[i].id==saved_track_){restoring=false;saved_track_.clear();if(index_!=i){index_=i;restoring_moved=true;if(!first)generation++;}break;}
   if(shuffle_){if(first||restoring_moved)reshuffle_locked();else sync_order_locked();}restoring_moved=false;
-  if(first){first=false;url_=load;name_=name.empty()?hint:name;radio_station_name(name_.c_str());stopped_=false;paused_=false;error_.clear();generation++;}
+  if(first){first=false;const StationList *st=station_of(source_id(load,"v"));   /* a GTA station keeps its own name; after a restart the saved name */
+   name_=!name.empty()?name:!hint.empty()?hint:st?std::string(st->name):(load==url_?name_:std::string());url_=load;radio_station_name(name_.c_str());stopped_=false;paused_=false;error_.clear();generation++;}
   save_locked();return true;});
  std::lock_guard<std::mutex> lock(mutex_);if(load_gen.load()!=mine)return;
  if(restoring)saved_track_.clear();

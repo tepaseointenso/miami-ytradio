@@ -1674,10 +1674,8 @@ static void rc_pad(void) {
        Issue #146 (R2 needed 2-3 presses): wheel_on_custom() measures the game clock rate over the time since its last
        call, and it was only called on a press -> the first press averaged over normal-speed gameplay (rate ~1 = "wheel not
        open") and was dropped; the next press 250 ms later worked. Now it runs every poll (rate always fresh) and a press
-       counts if the wheel was open on Custom within the last 300 ms. A press = one trigger held 2 polls OR a quick tap
-       (one trigger for 1 poll, then released). After a skip both triggers must be up for 60 ms (analog flicker gave
-       prev + next pairs; was 150), plus 100 ms between skips (was 400: fast taps were lost). */
-    static uint32_t trig; static int trig_n, trig_done, trig_ok, view; static int64_t trig_lock, trig_up, wheel_seen, hold_at;
+       counts if the wheel was open on Custom within the last 300 ms. How a press counts (tap or hold): below. */
+    static int view; static int64_t wheel_seen;
     int64_t now = now_ms();
     int w = wheel_on_custom();
     if (w) { wheel_seen = now; view = w; g_tt_view = w; }
@@ -1687,32 +1685,35 @@ static void rc_pad(void) {
        wheel is held open with D-pad left (0x8000, held at every real skip): there a press counts only with left held. A
        physical radio's view: never with L1 held. Decided while the trigger is down, kept for a quick tap's release. */
     int grip = view == 1 ? (h & 0x8000) != 0 : !(h & 0x4);
-    uint32_t t = h & 3; int fire = 0; uint32_t which = 0;
+    uint32_t t = h & 3;
+    /* vi-ytm 1.0.6 (console 2026-12-10: holding R2 for the next station first skipped 3 songs): a press is decided when
+       it ends. Let go within 0.7 s = a tap ("wnext" / "wprev": the song); kept down 0.7 s = the next / previous GTA
+       station ("snext" / "sprev", the payload ignores it on other playlists), one more every 0.9 s, and no song skip.
+       The trigger's analog flicker (up for a few polls while held: it gave prev + next pairs, and the 3 skips) does not
+       end a press: it ends after 120 ms up. */
+    static uint32_t press_t; static int press_ok, held_fired; static int64_t press_at, up_at, hold_at;
     if (t == 1 || t == 2) {
-        if (t == trig) { trig_n++; trig_ok = trig_ok && grip; } else { trig = t; trig_n = 1; trig_ok = grip; }
-        trig_up = 0;
-        if (trig_n == 2 && !trig_done) { fire = 1; which = t; }
-    } else {
-        if (!t && trig && trig_n == 1 && !trig_done) { fire = 1; which = trig; }   /* quick tap, already released */
-        if (!t) { if (!trig_up) trig_up = now; if (now - trig_up >= 60) trig_done = 0; } else trig_up = 0;   /* vi-ytm: was 150 (fast taps lost) */
-        trig = 0; trig_n = 0; hold_at = 0;
-    }
-    if (fire && trig_ok && now >= trig_lock && wheel_seen && now - wheel_seen <= 300) {
-        int r2 = which == 2;
-        /* vi-ytm, console 2026-12-04: the game crashed (heap corruption in its own malloc, CE-108255-1) when our audio
-           switched within a moment of an R2 press on the open wheel; R2 alone or a switch alone (web / API, wheel open)
-           never did. "wnext" / "wprev": the player shows the new song's name at once and switches the audio only after
-           0.5 s without presses, never at the press. */
-        player_cmd(r2 ? "wnext" : "wprev");
-        trig_lock = now + 100; trig_done = 1;   /* vi-ytm: was 400 (fast taps were lost); both triggers up 60 ms between presses */
-        hold_at = now + 700;
-        lg("Radio: wheel open on Custom: %s: %s song", r2 ? "R2" : "L2", r2 ? "next" : "previous");
-    }
-    /* vi-ytm 1.0.6: the trigger kept down 0.7 s = the next / previous GTA station (the payload ignores it on other
-       playlists), one more every 0.9 s while held */
-    if (trig_done && hold_at && (t == 1 || t == 2) && t == trig && trig_ok && now >= hold_at && wheel_seen && now - wheel_seen <= 300) {
-        player_cmd(t == 2 ? "snext" : "sprev"); hold_at = now + 900;
-        lg("Radio: wheel open on Custom: %s held: %s station", t == 2 ? "R2" : "L2", t == 2 ? "next" : "previous");
+        if (!press_at || t != press_t) { press_at = now; press_t = t; press_ok = grip; held_fired = 0; hold_at = now + 700; }
+        else press_ok = press_ok && grip;
+        up_at = 0;
+        if (press_ok && now >= hold_at && wheel_seen && now - wheel_seen <= 300) {
+            player_cmd(t == 2 ? "snext" : "sprev"); held_fired = 1; hold_at = now + 900;
+            lg("Radio: wheel open on Custom: %s held: %s station", t == 2 ? "R2" : "L2", t == 2 ? "next" : "previous");
+        }
+    } else if (press_at) {
+        if (!up_at) up_at = now;
+        if (now - up_at >= 120) {
+            /* vi-ytm, console 2026-12-04: the game crashed (heap corruption in its own malloc, CE-108255-1) when our audio
+               switched within a moment of an R2 press on the open wheel; R2 alone or a switch alone (web / API, wheel
+               open) never did. "wnext" / "wprev": the player shows the new song's name at once and switches the audio
+               only after 0.5 s without presses, never at the press. */
+            if (!held_fired && press_ok && wheel_seen && now - wheel_seen <= 450) {
+                int r2 = press_t == 2;
+                player_cmd(r2 ? "wnext" : "wprev");
+                lg("Radio: wheel open on Custom: %s: %s song", r2 ? "R2" : "L2", r2 ? "next" : "previous");
+            }
+            press_at = 0; up_at = 0;
+        }
     }
     /* vi-ytm 1.0.4: Square (0x80, the pad's bit order: L2 R2 L1 R1 Triangle Circle Cross Square ... L3 0x200 ... Left
        0x8000) on the open wheel turns shuffle on / off; one toggle per press (was Triangle 0x10: user's choice) */

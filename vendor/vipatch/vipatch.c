@@ -1688,7 +1688,7 @@ static void rc_pad(void) {
     uint32_t t = h & 3;
     /* vi-ytm 1.0.6 (console 2026-12-10: holding R2 for the next station first skipped 3 songs): a press is decided when
        it ends. Let go within 0.7 s = a tap ("wnext" / "wprev": the song); kept down 0.7 s = the next / previous GTA
-       station ("snext" / "sprev", the payload ignores it on other playlists), one more every 0.9 s, and no song skip.
+       station ("snext" / "sprev", the payload ignores it on other playlists), once per press, and no song skip.
        The trigger's analog flicker (up for a few polls while held: it gave prev + next pairs, and the 3 skips) does not
        end a press: it ends after 120 ms up. */
     static uint32_t press_t; static int press_ok, held_fired; static int64_t press_at, up_at, hold_at;
@@ -1696,8 +1696,8 @@ static void rc_pad(void) {
         if (!press_at || t != press_t) { press_at = now; press_t = t; press_ok = grip; held_fired = 0; hold_at = now + 700; }
         else press_ok = press_ok && grip;
         up_at = 0;
-        if (press_ok && now >= hold_at && wheel_seen && now - wheel_seen <= 300) {
-            player_cmd(t == 2 ? "snext" : "sprev"); held_fired = 1; hold_at = now + 900;
+        if (!held_fired && press_ok && now >= hold_at && wheel_seen && now - wheel_seen <= 300) {   /* once per press (console 2026-12-10: repeating ran through the stations) */
+            player_cmd(t == 2 ? "snext" : "sprev"); held_fired = 1;
             lg("Radio: wheel open on Custom: %s held: %s station", t == 2 ? "R2" : "L2", t == 2 ? "next" : "previous");
         }
     } else if (press_at) {

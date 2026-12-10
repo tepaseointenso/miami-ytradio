@@ -171,8 +171,8 @@ weapons, opening the trunk or accelerating never change the song. You can press 
 last press. The same works on the radios you find in the game world.
 
 With a **GTA station** playing, a tap of **R2** / **L2** jumps to the next song inside the station (or back to the start
-of the current one, then the previous one). **Hold R2 / L2** to move to the next / previous GTA station: while you hold
-it, the wheel goes through the stations one by one, and the one shown plays when you let go. A station starts "live",
+of the current one, then the previous one). **Hold R2 / L2** to move to the next / previous GTA station (one station per hold:
+let go and hold again for the next one). A station starts "live",
 in the song that would be on the air at that moment, like tuning in a real radio.
 
 <div align="center"><img src="docs/images/web-en.jpg" width="66%" alt="Settings page">&nbsp;<img src="docs/images/web-phone-en.jpg" width="23%" alt="Settings page on a phone"></div>

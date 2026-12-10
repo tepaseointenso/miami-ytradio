@@ -59,6 +59,9 @@ static std::string cover_;   /* vi-ytm 1.0.6: the loaded playlist's cover (from 
 static double length_s_;      /* vi-ytm 1.0.6: length of the song playing (s, 0 = unknown), for the page's timeline */
 /* vi-ytm 1.0.6: the account's playlists (as "My playlists" on the page shows them), for R2 / L2 held on a playlist */
 static std::vector<AccountPlaylist> pls_;static std::atomic<bool> pls_busy_{false};static int pl_pick_=-1;
+/* a playlist chosen with R2 / L2 held that YouTube won't open (console 2026-12-10: "Flow Pesado", a personal mix, "this
+   playlist type is unviewable"): the radio goes on to the next one in the same direction (pl_from_: where to step from) */
+static std::string pl_try_url_;static int pl_try_idx_=-1,pl_dir_=1,pl_from_=-1,pl_skips_=0;
 static void playlists_refresh(){if(pls_busy_.exchange(true))return;std::thread([]{std::string e;auto l=account_playlists(e);{std::lock_guard<std::mutex> lock(mutex_);if(!l.empty())pls_=l;}pls_busy_=false;yt::log::line("wheel: %zu playlists of the account%s%s",l.size(),e.empty()?"":": ",e.c_str());}).detach();}
 static const StationList *station_of(const std::string &id){for(const auto &st:STATIONS)if(id==st.id)return &st;return nullptr;}
 static int station_song_at(const StationList *l,unsigned sec){int k=-1;for(unsigned i=0;i<l->n&&l->songs[i].sec<=sec;i++)k=(int)i;return k;}
@@ -128,7 +131,7 @@ static void station_step(int dir){
  {std::lock_guard<std::mutex> lock(mutex_);if(index_>=queue_.size())return;const StationList *cur=station_of(queue_[index_].id);
   if(!cur&&st_pick_<0){
    if(pls_.empty()){refresh=true;}
-   else{int n=(int)pls_.size(),i=pl_pick_;std::string now=source_id(url_,"list");
+   else{int n=(int)pls_.size(),i=pl_pick_>=0?pl_pick_:pl_from_;pl_from_=-1;pl_dir_=dir;std::string now=source_id(url_,"list");
     if(i<0)for(int k=0;k<n;k++)if(pls_[k].id==now){i=k;break;}
     i=i<0?(dir>0?0:n-1):(i+(dir>0?1:n-1))%n;pl_pick_=i;st_song_=-1;switch_at_=steady_ms()+800;pt=pls_[i].title;pa=pls_[i].subtitle;}
   }
@@ -142,7 +145,7 @@ static void station_step(int dir){
 /* the pending R2 / L2 choice starts playing (from the player thread) */
 static void switch_due(){long long at=switch_at_.load();if(!at||steady_ms()<at)return;bool go=false;{std::lock_guard<std::mutex> lock(mutex_);if(switch_at_.load()==at){switch_at_=0;paused_=false;stopped_=false;
   if(st_pick_>=0){station_load_locked(&STATIONS[st_pick_]);st_pick_=-1;pl_pick_=-1;}
-  else if(pl_pick_>=0&&(size_t)pl_pick_<pls_.size()){const AccountPlaylist &p=pls_[pl_pick_];pending_="https://music.youtube.com/playlist?list="+p.id;pending_name_=p.title;
+  else if(pl_pick_>=0&&(size_t)pl_pick_<pls_.size()){const AccountPlaylist &p=pls_[pl_pick_];pending_="https://music.youtube.com/playlist?list="+p.id;pending_name_=p.title;pl_try_url_=pending_;pl_try_idx_=pl_pick_;
    cover_=p.thumb.rfind("https://",0)==0?p.thumb:std::string();resume_id_.clear();live_title_.clear();live_artist_.clear();pl_pick_=-1;generation++;}
   else{if(st_song_>=0&&index_<queue_.size()){const StationList *st=station_of(queue_[index_].id);if(st&&st_song_<(int)st->n){resume_id_=st->id;resume_frames_=(unsigned long long)st->songs[st_song_].sec*48000;}}st_song_=-1;generation++;}
   go=true;}}if(go)radio_pcm_flush();}
@@ -218,10 +221,16 @@ static void loader(std::string load,std::string hint,unsigned mine){
   if(first){first=false;const StationList *st=station_of(source_id(load,"v"));   /* a GTA station keeps its own name; after a restart the saved name */
    name_=!name.empty()?name:!hint.empty()?hint:st?std::string(st->name):(load==url_?name_:std::string());url_=load;radio_station_name(name_.c_str());stopped_=false;paused_=false;error_.clear();generation++;}
   save_locked();return true;});
- std::lock_guard<std::mutex> lock(mutex_);if(load_gen.load()!=mine)return;
+ int retry=0;
+ {std::lock_guard<std::mutex> lock(mutex_);if(load_gen.load()!=mine)return;
  if(restoring)saved_track_.clear();
  if(!ok){error_=error;state_=L("No se pudo cargar la playlist","Could not load the playlist");}
  yt::log::line("playlist %s: %zu songs, name \"%s\"%s",load.c_str(),queue_.size(),name_.c_str(),ok?"":" (failed)");
+ if(load==pl_try_url_){pl_try_url_.clear();
+  if(ok)pl_skips_=0;
+  else if(++pl_skips_<(int)pls_.size()&&pl_skips_<10){pl_from_=pl_try_idx_;retry=pl_dir_;yt::log::line("wheel: that playlist can't be opened: the next one");}
+  else{pl_skips_=0;radio_track_title(title_.c_str(),index_<queue_.size()?queue_[index_].artist.c_str():"");}}}   /* none opened: the wheel shows the song playing again */
+ if(retry)station_step(retry);
 }
 /* a song that can't be played (age check, removed video, 403 on every format, broken file) is skipped instead of
    stopping the radio: the saved position pointed at it, so after a restart the station stayed silent until

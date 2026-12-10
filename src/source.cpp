@@ -128,5 +128,6 @@ std::vector<Track> source_related(const std::string &id,bool long_form){
 }
 bool source_like(const std::string &id,std::string &error){
  std::string token=account_token();if(token.empty()){error=L("Conecta tu cuenta de YouTube para usar Me gusta","Connect your YouTube account to use Like");return false;}
- yt::InnerTube y;y.set_timeout(8);y.set_access_token(token);return y.like(id,&error);
+ yt::InnerTube y;y.set_timeout(8);y.set_access_token(token);std::string why;if(y.like(id,&why))return true;
+ yt::log::line("like %s refused: %s",id.c_str(),why.c_str());error=L("YouTube no lo aceptó (si sigue pasando, vuelve a conectar tu cuenta)","YouTube refused it (if it keeps happening, connect your account again)");return false;
 }

@@ -23,7 +23,7 @@
 
 - 🖼️ **The station's picture comes back after the game restarts** (or reloads, for example after changing the game's
   language): the wheel showed the default icon until you changed station.
-- 🔔 **Song notifications on GTA stations**: with *Notify each song* on, a GTA station now announces every song,
+- 🔔 **Song notifications on GTA stations**: with *Song notifications* on, a GTA station now announces every song,
   including the one it starts on and every song picked with shuffle (before, only some songs showed up).
 
 ## v1.0.6

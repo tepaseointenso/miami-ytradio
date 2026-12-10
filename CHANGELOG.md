@@ -30,9 +30,13 @@
   "Now playing". The song playing and the next one are marked, it follows the song by itself, and it can be searched
   (handy in long playlists). "Now playing" also shows what comes next, and loading a playlist shows it is on its way.
 - 🎙️ **GTA stations up front.** A row of well-known GTA stations now opens the "What do you want to hear?" card:
-  chips filter it by game, tap a station to tune in, or *See all* for the full list. Every game now has all its
-  stations: 66 in all, including the talk stations (K-Chat, VCPR, WCTR, WKTT, PLR, Blaine County Radio), the
-  Episodes from Liberty City ones and the GTA Online ones. On a talk station the page shows the show playing.
+  chips filter it by game, tap a station to tune in, or *See all* for the full list. Every GTA from III to V now
+  has all its stations: 105 in all across 8 games (GTA III, Liberty City Stories, Vice City Stories and Chinatown
+  Wars join Vice City, San Andreas, IV and V), including the talk stations, the Episodes from Liberty City ones and
+  the GTA Online ones. On a talk station the page shows the show
+  playing.
+- 🔀 **Shuffle inside a GTA station.** With shuffle on, a station plays its songs in random order: *Next*, R2 and
+  the end of each song jump to a random song of the same station, and "Up next" and the queue show which one.
 - ⏱️ **Song timeline.** See where the song is and drag to skip ahead or go back.
 - 🔀 **Queue and history.** Move songs up or down, remove them, put a search result next, and see the last 50 songs.
 - ♾️ **Endless radio.** When the queue ends, the radio carries on with similar songs (or other stations) instead of

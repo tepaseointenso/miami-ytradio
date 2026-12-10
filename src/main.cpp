@@ -102,6 +102,21 @@ static bool decode_song(Song &song,const PcmSink &sink,std::string &error,double
    to jump to, -1 = none), held it moves between the stations (st_pick_: index in STATIONS, -1 = none). The wheel shows the
    choice at once; it plays 0.5 s after the last press (switch_due), like a song change. */
 static int st_song_=-1,st_pick_=-1;
+/* shuffle on a GTA station (2026-12-10: it played the songs in order): when a song starts, the next one is picked at
+   random; "Up next", the page's next, a tap of R2 and the end of the song go to it. Under mutex_. */
+static int st_shuf_next_=-1;static const StationList *st_shuf_st_=nullptr;
+static std::vector<int> st_shuf_recent_;   /* songs of the station played lately: not picked again until half of it has played */
+static int shuf_rand_other(const StationList *st,int cur){
+ if(st_shuf_st_!=st)st_shuf_recent_.clear();
+ size_t keep=st->n/2;while(st_shuf_recent_.size()>keep)st_shuf_recent_.erase(st_shuf_recent_.begin());
+ std::vector<int> ok;for(int i=0;i<(int)st->n;i++)if(i!=cur&&std::find(st_shuf_recent_.begin(),st_shuf_recent_.end(),i)==st_shuf_recent_.end())ok.push_back(i);
+ if(ok.empty()){for(int i=0;i<(int)st->n;i++)if(i!=cur)ok.push_back(i);}
+ return ok[std::uniform_int_distribution<size_t>(0,ok.size()-1)(rng_)];}
+static void shuf_pick_locked(const StationList *st,int cur){
+ if(st_shuf_st_!=st)st_shuf_recent_.clear();
+ if(cur>=0&&(st_shuf_recent_.empty()||st_shuf_recent_.back()!=cur))st_shuf_recent_.push_back(cur);
+ st_shuf_st_=st;st_shuf_next_=shuffle_&&st&&st->n>1?shuf_rand_other(st,cur):-1;}
+static int shuf_next_locked(const StationList *st){return shuffle_&&st&&st_shuf_st_==st?st_shuf_next_:-1;}
 static unsigned st_now_sec(){return (unsigned)(play_frames_.load()/48000);}
 /* a station loaded from the web page or the wheel starts "live": in the song that would be playing now if it had been
    on the air all along (the clock, modulo the recording's length), like tuning in a real radio */
@@ -118,7 +133,8 @@ static void wheel_step(int dir){
   const StationList *st=index_<queue_.size()?station_of(queue_[index_].id):nullptr;
   if(st&&st_pick_<0){   /* inside the station: next song, or the start of this one / the previous one */
    int cur=station_song_at(st,st_now_sec()),k=st_song_>=0?st_song_:cur;
-   if(dir>0)k++;else if(st_song_>=0||cur<0||st_now_sec()-st->songs[cur].sec<5)k--;
+   if(dir>0){int sn=shuf_next_locked(st);if(shuffle_&&st->n>1)k=st_song_<0&&sn>=0?sn:shuf_rand_other(st,k);else k++;}
+   else if(st_song_>=0||cur<0||st_now_sec()-st->songs[cur].sec<5)k--;
    if(k<0)k=0;
    if(k<(int)st->n){st_song_=k;switch_at_=steady_ms()+500;pt=st->songs[k].title;pa=st->songs[k].artist;}
    else st_song_=-1;    /* past the last song: the next item of the queue */
@@ -167,7 +183,8 @@ static void action(const std::string&a,int value){
  else if(a=="pause"){paused_=true;state_=L("En pausa","Paused");flush=true;}
  else if(a=="resume"){paused_=false;stopped_=false;state_=L("Reproduciendo","Playing");}
  else if(a=="stop"){stopped_=true;state_=L("Detenido","Stopped");generation++;flush=true;}
- else if(a=="shuffle"){shuffle_=value<0?!shuffle_:value!=0;if(shuffle_)reshuffle_locked();save_locked();yt::log::line("shuffle %s",shuffle_?"on":"off");
+ else if(a=="shuffle"){shuffle_=value<0?!shuffle_:value!=0;if(shuffle_)reshuffle_locked();
+  {const StationList *st=index_<queue_.size()?station_of(queue_[index_].id):nullptr;if(st)shuf_pick_locked(st,station_song_at(st,st_now_sec()));}save_locked();yt::log::line("shuffle %s",shuffle_?"on":"off");
   radio_shuffle_shown(shuffle_);return;}   /* value -1 = toggle (Square on the open wheel); the wheel shows it under the artist */
  else if(a=="endless"){endless_=value<0?!endless_:value!=0;save_locked();return;}
  else if(a=="notify"){notify_=value<0?!notify_:value!=0;save_locked();return;}
@@ -187,7 +204,7 @@ static void action(const std::string&a,int value){
      (console 2026-12-10: "next" on the page jumped to the next station); past the last song, the next item of the queue */
   const StationList *st=(a=="next"||a=="prev")&&index_<queue_.size()?station_of(queue_[index_].id):nullptr;
   if(st&&st->n){int cur=station_song_at(st,st_now_sec()),k=cur<0?0:cur;
-   if(a=="next")k=cur<0?0:cur+1;else if(cur<0||st_now_sec()-st->songs[cur].sec<5)k=cur-1;
+   if(a=="next"){int sn=shuf_next_locked(st);k=sn>=0?sn:cur<0?0:cur+1;}else if(cur<0||st_now_sec()-st->songs[cur].sec<5)k=cur-1;
    if(k<0)k=0;
    if(k<(int)st->n){resume_id_=st->id;resume_frames_=(unsigned long long)st->songs[k].sec*48000;paused_=false;stopped_=false;generation++;
     yt::log::line("page %s inside station %s: song %d",a.c_str(),st->name,k);flush=true;}}
@@ -227,8 +244,8 @@ static std::string status(){uint32_t ring[8];int ready=radio_game_status(ring);c
   if(st){int k=station_song_at(st,pos);if(k>=0){unsigned from=st->songs[k].sec,to=k+1<(int)st->n?st->songs[k+1].sec:len;pos-=from;len=to>from?to-from:0;}}
   return ",\"tpos\":"+std::to_string(pos)+",\"tlen\":"+std::to_string(len);}()+",\"live_title\":"+quote(live_title_)+",\"live_artist\":"+quote(live_artist_)+[&]{   /* on a GTA station, its next song (the page's "Up next") */
   const StationList *st=index_<queue_.size()?station_of(queue_[index_].id):nullptr;if(!st)return std::string();
-  int k=station_song_at(st,(unsigned)(play_frames_.load()/48000));if(k<0||k+1>=(int)st->n)return std::string();
-  return ",\"live_next\":{\"title\":"+quote(st->songs[k+1].title)+",\"artist\":"+quote(st->songs[k+1].artist)+"}";}()+[&]{
+  int k=station_song_at(st,(unsigned)(play_frames_.load()/48000)),nx=shuf_next_locked(st);if(nx<0)nx=k>=0?k+1:-1;if(nx<0||nx>=(int)st->n)return std::string();
+  return ",\"st_next\":"+std::to_string(nx)+",\"live_next\":{\"title\":"+quote(st->songs[nx].title)+",\"artist\":"+quote(st->songs[nx].artist)+"}";}()+[&]{
   /* on a GTA station, its songs and the one playing: the page's queue lists them */
   const StationList *st=index_<queue_.size()?station_of(queue_[index_].id):nullptr;if(!st||!st->n)return std::string();
   std::string o=",\"st_cur\":"+std::to_string(station_song_at(st,(unsigned)(play_frames_.load()/48000)))+",\"st_songs\":[";
@@ -311,7 +328,7 @@ static void player(){
      before the song's name) */
   if(sl){disp_title=sl->name;disp_artist=sl->game;}   /* a station without its song list (talk stations): its name, not the video's title */
   if(sl){int k=station_song_at(sl,(unsigned)(skip/48000));if(k>=0){live_k=k;disp_title=sl->songs[k].title;disp_artist=sl->songs[k].artist;}}
-  {std::lock_guard<std::mutex> lock(mutex_);live_title_=live_k>=0?disp_title:std::string();live_artist_=live_k>=0?disp_artist:std::string();}
+  {std::lock_guard<std::mutex> lock(mutex_);live_title_=live_k>=0?disp_title:std::string();live_artist_=live_k>=0?disp_artist:std::string();if(sl)shuf_pick_locked(sl,live_k);}
   if(live_k>=0)yt::log::line("station %s: %s - %s",song.track.id.c_str(),disp_artist.c_str(),disp_title.c_str());
   radio_track_title(disp_title.c_str(),disp_artist.c_str());
   double seeked=0;double start_s=skip?(double)skip/48000:0;
@@ -319,9 +336,13 @@ static void player(){
    size_t pos=0;if(skip&&seeked>0)skip=0;if(skip){size_t drop=skip<frames?(size_t)skip:frames;skip-=drop;pos=drop;}
    while(pos<frames){switch_due();if(generation.load()!=epoch)return false;bool pause,stop;int volume;{std::lock_guard<std::mutex> lock(mutex_);pause=paused_;stop=stopped_;volume=volume_;}if(stop)return false;if(pause){wait_ms(20);continue;}
     int n=radio_pcm_push(pcm+pos*2,frames-pos);if(n>0){pos+=(size_t)n;unsigned long long pf=play_frames_.fetch_add((unsigned long long)n)+(unsigned long long)n;
-     if(sl){int k=station_song_at(sl,(unsigned)(pf/48000));if(k!=live_k){live_k=k;
+     if(sl){int k=station_song_at(sl,(unsigned)(pf/48000));
+      if(k!=live_k&&live_k>=0&&k==live_k+1){   /* a song of the station ended: with shuffle on, its random pick plays next */
+       std::lock_guard<std::mutex> lock(mutex_);int sn=shuf_next_locked(sl);
+       if(sn>=0&&sn!=k){resume_id_=sl->id;resume_frames_=(unsigned long long)sl->songs[sn].sec*48000;generation++;yt::log::line("shuffle in station %s: song %d",sl->name,sn);return false;}}
+      if(k!=live_k){live_k=k;
        if(k>=0){disp_title=sl->songs[k].title;disp_artist=sl->songs[k].artist;}else{disp_title=sl->name;disp_artist=sl->game;}
-       {std::lock_guard<std::mutex> lock(mutex_);live_title_=k>=0?disp_title:std::string();live_artist_=k>=0?disp_artist:std::string();}
+       {std::lock_guard<std::mutex> lock(mutex_);live_title_=k>=0?disp_title:std::string();live_artist_=k>=0?disp_artist:std::string();if(k>=0)shuf_pick_locked(sl,k);}
        if(k>=0){yt::log::line("station %s: %s - %s",song.track.id.c_str(),disp_artist.c_str(),disp_title.c_str());
         if(notify_){std::string m="♪ "+disp_title+(disp_artist.empty()?"":" · "+disp_artist);radio_notify(m.c_str());}}}}if(pf/480000!=(pf-(unsigned long long)n)/480000){std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch)save_locked();}radio_volume(volume);if(!switch_at_.load())radio_track_title(disp_title.c_str(),disp_artist.c_str());std::lock_guard<std::mutex> lock(mutex_);fails_=0;state_=L("Reproduciendo","Playing");}else{if(n<0){std::lock_guard<std::mutex> lock(mutex_);state_=L("Esperando radio del juego","Waiting for the game's radio");}wait_ms(5);}
    }return true;

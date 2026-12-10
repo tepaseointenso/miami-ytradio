@@ -1652,11 +1652,13 @@ static int ri_audible(void) {
     return moved && now - moved <= 300;
 }
 static volatile int g_tt_view;                 /* vi-ytm 1.0.5: 1 radio wheel, 2 a physical radio's view (rc_pad) */
+static int64_t g_slow_seen;                    /* vi-ytm 1.0.6: last time game time ran slowed (a wheel open, any station) */
 static int wheel_on_custom(void) {
     static uint32_t ms0; static int64_t t0; static float rate = 1;
     uint32_t ms = 0; uint8_t tf[2] = {0}; int64_t now = now_ms();
     if (rc_rd(g_base + RVA_GAME_MS, &ms, 4) || rc_rd(g_base + RVA_TIMEFLAGS, tf, 2)) return 0;
     if (!t0 || now - t0 >= 250) { if (t0 && now > t0) rate = (float)(uint32_t)(ms - ms0) / (float)(now - t0); t0 = now; ms0 = ms; }
+    if ((tf[0] & 0x04) && !tf[1] && rate < 0.2f) g_slow_seen = now;
     if (!g_ri_st || !(tf[0] & 0x04) || tf[1] || !(rate < 0.2f)) return 0;
     uint64_t ro = 0, cur = 0, em = 0; uint8_t on = 0;
     if (rc_rd(g_base + 0xDCEC6C0u, &ro, 8) || !ro || rc_rd(ro + 0xF68, &cur, 8) || rc_rd(ro + 0xF90, &em, 8) || rc_rd(ro + 0x1008, &on, 1)) return 0;
@@ -2539,9 +2541,17 @@ static uint64_t ic_check_tex(uint64_t img, uint64_t tex) {
     }
     return g;
 }
+/* vi-ytm 1.0.6 (console 2026-12-10: the game closed while a station's picture was being made with the wheel open, during a
+   live label hop): pictures are made and swapped only with every wheel closed for 1.5 s, no label hop running or just
+   done, and the game not paused. The wheel takes its icon when it opens, so nothing is lost: the next open shows it. */
+static int ic_quiet(void) {
+    int64_t now = now_ms(); uint8_t tf[2] = {0};
+    if (rc_rd(g_base + RVA_TIMEFLAGS, tf, 2) || tf[1]) return 0;
+    return now - g_slow_seen > 1500 && !g_lv.stage && now - g_lv.last_hop > 1500;
+}
 static void ri_icon(void) {
     if (g_ic == -1 && g_ic_have) { g_ic = 2; lg("Radio icon: new picture failed: the last one stays"); }   /* a later picture failed */
-    if (g_ic == 2 && g_icp && g_rc_cap != 1) {        /* a picture from the player */
+    if (g_ic == 2 && g_icp && g_rc_cap != 1 && ic_quiet()) {   /* a picture from the player */
         char key[96]; int def;
         pthread_mutex_lock(&g_icp_m); snprintf(key, sizeof key, "%s", g_icp_key); def = g_icp_def; if (!def) memcpy(g_ic_buf, g_icp_buf, sizeof g_ic_buf); g_icp = 0; pthread_mutex_unlock(&g_icp_m);
         for (int i = 0; i < g_icn; i++) if (!strcmp(g_icc[i].key, key)) {
@@ -2685,7 +2695,7 @@ static void ic_follow(void) {
     if (cur == g_ic_tex) return;
     if (!tex_dims_ok(cur, 0)) { if (g_ic_wait_log < 1000) { g_ic_wait_log = 1000; lg("Radio icon: slot %llx holds %llx, not a texture: left alone", (unsigned long long)slot, (unsigned long long)cur); } return; }
     if (!ic_ours(cur)) g_ic_orig = cur;           /* one of our older pictures there: the game's own stays the one to put back */
-    else if (!g_ic_orig) return;
+    else if (!g_ic_orig || !ic_quiet()) return;   /* ours -> ours only with the wheels closed */
     g_ic_slot = slot;
     int r = rc_wr(slot, &g_ic_tex, 8);
     if (n < 20) { n++; lg("Radio icon: playing, slot %llx: %llx -> ours %llx rc %d", (unsigned long long)slot, (unsigned long long)cur, (unsigned long long)g_ic_tex, r); }

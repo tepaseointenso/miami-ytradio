@@ -69,7 +69,7 @@ static const size_t kSongMax=160u*1024*1024,kSongGood=48u*1024*1024;
    no longer held by anyone (skipped, replaced). */
 static const size_t kPiece=1024*1024;
 struct Remote{
- std::string url,id;int64_t size=0;std::mutex m;std::condition_variable cv;
+ std::string url,id;int itag=0;int64_t size=0;std::mutex m;std::condition_variable cv;
  std::vector<std::vector<unsigned char>> piece;size_t want=0;bool failed=false;
 };
 int64_t remote_size(Remote &r){return r.size;}
@@ -87,8 +87,22 @@ static bool fetch_piece(const std::string &url,int64_t size,size_t k,std::vector
 /* only a window is kept: the pieces from the one being read to kAhead after it are fetched, and at most kKeep are held
    (the farthest from the reading point go first), so a 6 h station takes ~24 MB, not 130 */
 static const size_t kAhead=12,kKeep=24;
+/* a fresh link for the same recording in the same format (same itag and size, so the pieces stay where they were):
+   YouTube can refuse a link after its first piece (console 2026-12-10, CSR 103.9: piece 1 http 403, the station was
+   skipped). Empty when YouTube gives none. */
+static std::string fresh_url(const std::string &id,int itag,int64_t size){
+ for(int pass=0;pass<2;pass++){
+  yt::InnerTube y;y.set_timeout(8);if(pass==0)y.set_first_answer(true);std::vector<yt::VideoInfo> variants;std::string e;
+  if(!y.player_variants(id,&variants,&e))continue;
+  for(auto&v:variants){yt::Descrambler d;
+   for(auto&f:v.formats){if(f.itag!=itag||f.content_length!=size)continue;std::string url=f.url;
+    if(f.ciphered){if(!d.ready()&&!d.prepare(v.player_js_url,&e))continue;url=d.descramble(f.cipher_url,f.cipher_s,f.cipher_sp,&e);}
+    if(!url.empty())return url;}}
+ }
+ return {};
+}
 static void fetcher(std::shared_ptr<Remote> r){
- size_t n=r->piece.size(),held=1;int fails=0;
+ size_t n=r->piece.size(),held=1;int fails=0,fresh=0;
  for(;;){
   if(r.use_count()==1){yt::log::line("stream %s: dropped",r->id.c_str());return;}
   size_t k=n;
@@ -96,7 +110,9 @@ static void fetcher(std::shared_ptr<Remote> r){
    for(size_t i=r->want;i<n&&i<r->want+kAhead;i++)if(r->piece[i].empty()){k=i;break;}
    if(k==n){r->cv.wait_for(l,std::chrono::milliseconds(300));continue;}}   /* the window is full: wait for the reader */
   std::vector<unsigned char> v;long status=0;
-  if(!fetch_piece(r->url,r->size,k,v,status)){if(++fails<4){std::this_thread::sleep_for(std::chrono::milliseconds(500*fails));continue;}
+  if(!fetch_piece(r->url,r->size,k,v,status)){
+   if(status==403&&fresh<3){fresh++;std::string u=fresh_url(r->id,r->itag,r->size);yt::log::line("stream %s: piece %zu http 403: %s",r->id.c_str(),k,u.empty()?"no fresh link":"fresh link");if(!u.empty()){r->url=u;continue;}}
+   if(++fails<4){std::this_thread::sleep_for(std::chrono::milliseconds(500*fails));continue;}
    yt::log::line("stream %s: piece %zu failed (http %ld)",r->id.c_str(),k,status);std::lock_guard<std::mutex> l(r->m);r->failed=true;r->cv.notify_all();return;}
   fails=0;std::lock_guard<std::mutex> l(r->m);r->piece[k]=std::move(v);held++;
   while(held>kKeep){size_t far=n,dist=0;for(size_t i=1;i<n;i++)if(!r->piece[i].empty()&&!(i>=r->want&&i<r->want+kAhead)){size_t d=i>r->want?i-r->want:r->want-i;if(d>=dist){dist=d;far=i;}}
@@ -112,7 +128,7 @@ int remote_read(Remote &r,int64_t pos,uint8_t *out,int n){
 }
 /* the first piece decides whether the link works (a 403 tries the next format / answer, like a whole download) */
 static bool stream_format(Song &song,const std::string &url,const yt::Format &f,const yt::VideoInfo &v,const Track &track,long &status,std::string &error){
- auto r=std::make_shared<Remote>();r->url=url;r->id=track.id;r->size=f.content_length;r->piece.resize((size_t)((f.content_length+(long long)kPiece-1)/(long long)kPiece));
+ auto r=std::make_shared<Remote>();r->url=url;r->id=track.id;r->itag=f.itag;r->size=f.content_length;r->piece.resize((size_t)((f.content_length+(long long)kPiece-1)/(long long)kPiece));
  if(!fetch_piece(url,r->size,0,r->piece[0],status)){yt::log::line("stream id=%s client=%s itag=%d http=%ld: first piece failed",track.id.c_str(),v.client.c_str(),f.itag,status);error="YouTube audio HTTP "+std::to_string(status);return false;}
  yt::log::line("stream id=%s client=%s itag=%d size=%lld (%zu pieces)",track.id.c_str(),v.client.c_str(),f.itag,f.content_length,r->piece.size());
  song.bytes.clear();song.remote=r;std::thread(fetcher,r).detach();return true;

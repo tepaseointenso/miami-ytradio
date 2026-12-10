@@ -34,7 +34,7 @@ input[type=range]{accent-color:var(--pink);width:130px}
 .link{background:none;border:0;color:var(--mute);padding:6px 8px;text-decoration:underline}.link:hover{background:none;color:var(--text)}
 h2{font-size:19px;margin:0 0 4px;font-weight:800;letter-spacing:.02em}.sub{color:var(--mute);margin:0 0 16px;font-size:14px}
 .tabs{display:flex;gap:6px;background:rgba(20,4,40,.45);border:1px solid var(--line);padding:5px;border-radius:14px;margin-bottom:18px;width:max-content;max-width:100%}
-.tabs button{border:0;background:none;color:var(--mute);border-radius:10px;padding:8px 16px}.tabs button.sel{background:linear-gradient(135deg,rgba(201,52,155,.85),rgba(243,106,120,.85));color:#fff}
+.tabs button{border:0;background:none;color:var(--mute);border-radius:10px;padding:8px 16px;white-space:nowrap}.tabs button.sel{background:linear-gradient(135deg,rgba(201,52,155,.85),rgba(243,106,120,.85));color:#fff}
 .hidden{display:none!important}
 .steps{display:grid;gap:12px;margin:6px 0 16px}.step{display:flex;gap:12px;align-items:flex-start}.n{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,var(--acc),var(--pink));display:grid;place-items:center;font-size:13px;font-weight:700;flex:none;font-style:normal}
 .code{font:700 34px/1.1 ui-monospace,Menlo,monospace;letter-spacing:4px;color:var(--sun);background:rgba(20,4,40,.55);border:1px dashed rgba(255,180,88,.5);border-radius:14px;padding:14px 18px;display:inline-block;margin:4px 0}
@@ -54,13 +54,33 @@ details summary:after{content:'▾';color:var(--mute);margin-left:auto}details[o
 .q .t{min-width:0}.q .t b,.q .t span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.q .t b{font-weight:500;font-size:14px}.q .t span{font-size:12px;color:var(--mute)}
 .songs{max-height:520px}.songs li .go{margin-left:auto;flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--pink),var(--sun));color:#3B146B;opacity:.85}.songs li .go svg{width:16px;height:16px;fill:currentColor}.songs li:hover .go{opacity:1}.q li.cur{background:rgba(243,106,120,.18)}.q li.cur b{color:var(--sun);font-weight:700}
 .help{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;color:var(--mute);font-size:14px}.help div{background:rgba(20,4,40,.4);border:1px solid var(--line);border-radius:14px;padding:14px}.help b{color:var(--text);display:block;margin-bottom:4px}
-.opts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.chip{font-size:13px;padding:7px 12px;border-radius:99px}.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
-.q li .acts{margin-left:auto;display:flex;gap:4px;flex:none}.q li .acts button{width:32px;height:32px;padding:0;border-radius:50%;font-size:14px;line-height:1}
-.songs li .nx{margin-left:auto;flex:none;font-size:12px;padding:6px 10px;border-radius:99px}.songs li .nx+.go{margin-left:6px}
-.game{margin:16px 0 8px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--sun);font-weight:800}.game:first-child{margin-top:0}
-.stations{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.st{text-align:left;border-radius:14px;padding:12px;background:var(--card2)}.st b{display:block;font-size:14px}.st span{font-size:12px;color:var(--mute)}.st.active{border-color:var(--pink);box-shadow:0 0 0 2px rgba(243,106,120,.45)}
+.opts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.chip{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;padding:7px 13px 7px 10px;border-radius:99px;background:rgba(20,4,40,.35);color:var(--mute);transition:background .15s,color .15s,border-color .15s}
+.chip svg{width:16px;height:16px;fill:currentColor;flex:none}.chip i{width:26px;height:15px;border-radius:99px;background:rgba(255,255,255,.18);position:relative;flex:none;transition:background .15s}
+.chip i:after{content:'';position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:#fff;transition:transform .15s}
+.chip.on{color:#fff;border-color:rgba(243,106,120,.7);background:rgba(201,52,155,.35)}.chip.on i{background:linear-gradient(135deg,var(--pink),var(--sun))}.chip.on i:after{transform:translateX(11px)}
+#bLike.on{background:linear-gradient(135deg,var(--pink),var(--acc));border-color:transparent;color:#fff;animation:pop .35s}
+@keyframes pop{40%{transform:scale(1.18)}}
+.q li .acts{margin-left:auto;display:flex;gap:4px;flex:none;opacity:0;transition:opacity .15s}.q li:hover .acts,.q li.cur .acts{opacity:1}
+.q li .acts button{width:30px;height:30px;padding:0;border-radius:50%;font-size:13px;line-height:1;background:rgba(20,4,40,.4)}.q li .acts button:hover{background:rgba(243,106,120,.35)}
+@media(hover:none){.q li .acts{opacity:1}}
+.q .num{width:22px;text-align:right;font-size:12px;color:var(--mute);flex:none;font-variant-numeric:tabular-nums}.q li.cur .num{color:var(--sun)}
+.songs li .nx{margin-left:auto;flex:none;font-size:12px;font-weight:600;padding:6px 11px;border-radius:99px;background:rgba(20,4,40,.4)}.songs li .nx+.go{margin-left:6px}
+.games{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:14px;scrollbar-width:none}.games::-webkit-scrollbar{display:none}
+.games button{flex:none;font-size:13px;font-weight:700;padding:8px 14px;border-radius:99px;background:rgba(20,4,40,.4);color:var(--mute)}
+.games button.sel{background:linear-gradient(135deg,var(--acc),var(--pink));border-color:transparent;color:#fff}
+.stations{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;max-height:560px;overflow:auto;padding:2px}
+.st{position:relative;text-align:left;padding:0;border-radius:16px;overflow:hidden;background:var(--card2);transition:transform .12s,border-color .12s,box-shadow .12s}
+.st:hover{transform:translateY(-2px);border-color:rgba(243,106,120,.6);background:var(--card2)}
+.st .art{display:block;aspect-ratio:1;background:#1a0833 center/auto 100% no-repeat;position:relative;transition:background-size .25s}.st:hover .art{background-size:auto 108%}
+.st .art:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(20,4,40,.75))}
+.st .txt{display:block;padding:9px 11px 11px}.st b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14px;line-height:1.25;overflow:hidden;min-height:2.5em}.st .g{display:block;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em;margin-top:2px}
+.st .live{position:absolute;top:8px;left:8px;z-index:1;display:none;align-items:center;gap:5px;background:linear-gradient(135deg,var(--pink),var(--sun));color:#3B146B;font-size:10px;font-weight:800;letter-spacing:.06em;padding:3px 8px;border-radius:99px}
+.st .live:before{content:'';width:6px;height:6px;border-radius:50%;background:#3B146B;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+.st.active{border-color:var(--pink);box-shadow:0 0 0 2px rgba(243,106,120,.5),0 10px 28px rgba(201,52,155,.4)}.st.active .live{display:inline-flex}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:rgba(59,20,107,.92);border:1px solid rgba(243,106,120,.6);color:#ffe3ea;padding:12px 18px;border-radius:12px;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none}.toast.show{opacity:1}
-@media(max-width:620px){body:before{background-position:86% bottom}.now{flex-direction:column;text-align:center}.controls{justify-content:center}.vol{margin:6px auto 0}.cover{width:180px;height:180px}.info{width:100%}.pill span{display:none}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.wrap{padding:14px 12px 50px}.card{padding:16px}}
+@media(max-width:620px){.tabs{display:grid;grid-template-columns:1fr 1fr;width:100%}.tabs button{padding:9px 8px}.opts{justify-content:center}.stations{grid-template-columns:repeat(2,minmax(0,1fr));max-height:none}body:before{background-position:86% bottom}.now{flex-direction:column;text-align:center}.controls{justify-content:center}.vol{margin:6px auto 0}.cover{width:180px;height:180px}.info{width:100%}.pill span{display:none}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.wrap{padding:14px 12px 50px}.card{padding:16px}}
 </style>
 <div class="wrap">
 <header><img class="logo" src="/logo.png" alt=""><div><h1 id="station">YT Music</h1><small data-t="tagline"></small></div><div class="pill" id="pill"><i class="dot"></i><span id="gameTxt"></span></div></header>
@@ -72,7 +92,7 @@ details summary:after{content:'▾';color:var(--mute);margin-left:auto}details[o
 <button class="ib" data-action="next" id="bNext"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
 <button class="ib" id="bLike"><svg viewBox="0 0 24 24"><path d="M12 21.4 10.6 20C5.4 15.4 2 12.3 2 8.5 2 5.4 4.4 3 7.5 3c1.7 0 3.4.8 4.5 2.1C13.1 3.8 14.8 3 16.5 3 19.6 3 22 5.4 22 8.5c0 3.8-3.4 6.9-8.6 11.5z"/></svg></button>
 <div class="vol"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg><input id="volume" type="range" min="0" max="200" value="100"><span id="volumeText">100%</span></div></div>
-<div class="opts"><button class="chip" id="bEndless" data-t="endless"></button><button class="chip" id="bNotify" data-t="notify"></button></div>
+<div class="opts"><button class="chip" id="bEndless"><svg viewBox="0 0 24 24"><path d="M18.6 6.6c-1.4 0-2.8.6-3.9 1.6L12 10.6 10.7 9.4 9.3 10.8l1.3 1.2-1.9 1.7c-.7.6-1.5.9-2.4.9a3.4 3.4 0 0 1 0-6.8c.9 0 1.7.3 2.4.9l.8.7 1.4-1.3-.8-.7A5.4 5.4 0 0 0 1 12a5.4 5.4 0 0 0 9.1 3.9l2.7-2.4 1.3 1.2 1.4-1.4-1.3-1.2 1.9-1.7c.7-.6 1.5-.9 2.4-.9a3.4 3.4 0 0 1 0 6.8c-.9 0-1.7-.3-2.4-.9l-.8-.7-1.4 1.3.8.7A5.4 5.4 0 0 0 23 12a5.4 5.4 0 0 0-4.4-5.4z"/></svg><span data-t="endless"></span><i></i></button><button class="chip" id="bNotify"><svg viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 0 0-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1z"/></svg><span data-t="notify"></span><i></i></button></div>
 </div></section>
 
 <section class="card"><h2 data-t="choose"></h2><p class="sub" data-t="chooseSub"></p>
@@ -89,7 +109,7 @@ details summary:after{content:'▾';color:var(--mute);margin-left:auto}details[o
 </div>
 <div id="paneFind" class="hidden"><p class="sub" data-t="findSub"></p><form class="row" id="findForm"><input id="q" type="search" autocomplete="off" enterkeyhint="search"><button class="primary" id="findBtn" data-t="find"></button></form>
  <p class="state" id="findState"></p><ul class="q songs" id="results"></ul></div>
-<div id="paneGames" class="hidden"><p class="sub" data-t="gamesSub"></p><div id="stations"></div></div>
+<div id="paneGames" class="hidden"><p class="sub" data-t="gamesSub"></p><div class="games" id="games"></div><div class="stations" id="stations"></div></div>
 <div id="paneLink" class="hidden"><p class="sub" data-t="linkSub"></p><div class="row"><input id="url" type="url" placeholder="https://music.youtube.com/playlist?list=…"><button class="primary" id="load" data-t="play"></button></div></div>
 </section>
 
@@ -106,14 +126,14 @@ signInWhy:'Conecta tu cuenta de YouTube para ver tus playlists, también las pri
 step1:'En el móvil o el ordenador abre',step2:'Escribe este código:',step3:'Elige tu cuenta y acepta. Esta página se actualiza sola.',copy:'Copiar',copied:'Copiado',cancel:'Cancelar',
 refresh:'Actualizar',signOut:'Cerrar sesión',confirmOut:'¿Cerrar la sesión de YouTube en la consola?',loadingPl:'Cargando tus playlists…',noPl:'No se pudieron leer tus playlists',emptyPl:'No hay playlists en tu cuenta',playing:'Sonando',
 linkSub:'Pega el enlace de una playlist o canción de YouTube o YouTube Music (pública u oculta).',play:'Reproducir',queue:'Cola',songs:'canciones',
-howTitle:'Cómo escucharla',how1t:'1 · En un vehículo o con audífonos',how1:'Abre la rueda de radio: la emisora es la última, con el icono de YT Music.',how2t:'2 · Cambia de canción',how2:'Con la rueda abierta, L2 / R2, o desde esta página.',how3t:'3 · Todo desde aquí',how3:'La PS5 descarga y reproduce el audio; esta página solo la controla.',like:'Me gusta (se añade a «Música que me gusta»)',liked:'Enviado a Me gusta',endless:'Radio sin fin',notify:'Avisos de canción',endlessOn:'Al acabar la cola, la radio sigue con canciones parecidas',endlessOff:'Al acabar la cola, vuelve a empezar',notifyOn:'Aviso en la consola con cada canción',notifyOff:'Sin avisos de canción',tabGames:'Radios de juegos',gamesSub:'Emisoras completas de otros juegos, con sus locutores y anuncios, tal como están en YouTube. Tócala y suena en la radio.',history:'Historial',playNext:'A continuación',queued:'Sonará a continuación',up:'Subir',down:'Bajar',remove:'Quitar'},
+howTitle:'Cómo escucharla',how1t:'1 · En un vehículo o con audífonos',how1:'Abre la rueda de radio: la emisora es la última, con el icono de YT Music.',how2t:'2 · Cambia de canción',how2:'Con la rueda abierta, L2 / R2, o desde esta página.',how3t:'3 · Todo desde aquí',how3:'La PS5 descarga y reproduce el audio; esta página solo la controla.',like:'Me gusta (se añade a «Música que me gusta»)',liked:'Enviado a Me gusta',endless:'Radio sin fin',notify:'Avisos de canción',endlessOn:'Al acabar la cola, la radio sigue con canciones parecidas',endlessOff:'Al acabar la cola, vuelve a empezar',notifyOn:'Aviso en la consola con cada canción',notifyOff:'Sin avisos de canción',tabGames:'Radios de juegos',gamesSub:'Emisoras completas de otros juegos, con sus locutores y anuncios, tal como están en YouTube. Tócala y suena en la radio.',history:'Historial',onAir:'EN EL AIRE',playNext:'A continuación',queued:'Sonará a continuación',up:'Subir',down:'Bajar',remove:'Quitar'},
 en:{shuffleOn:'Shuffle on',shuffleOff:'Shuffle off',shuffle:'Shuffle',tagline:'YouTube Music on the Miami Simulator radio',nowPlaying:'Now playing',nothing:'Nothing playing',pick:'Pick a playlist below',connected:'Radio connected',waiting:'Waiting for Miami Simulator',offline:'No connection to the PS5',
 choose:'What do you want to hear?',chooseSub:'Pick a playlist: its name becomes the station name on the wheel.',tabMine:'My playlists',tabLink:'Paste a link',tabFind:'Search',findSub:'Search for a song or an artist and tap it: it plays now, then the radio goes on with your playlist.',find:'Search',findPh:'Song or artist…',searching:'Searching…',noResults:'No results',nowOn:'Now playing on the radio',
 signInWhy:'Connect your YouTube account to see your playlists, private ones and “Liked music” too.',signIn:'Connect with YouTube',
 step1:'On your phone or computer open',step2:'Enter this code:',step3:'Pick your account and allow. This page updates by itself.',copy:'Copy',copied:'Copied',cancel:'Cancel',
 refresh:'Refresh',signOut:'Sign out',confirmOut:'Sign out of YouTube on the console?',loadingPl:'Loading your playlists…',noPl:'Could not read your playlists',emptyPl:'No playlists in your account',playing:'Playing',
 linkSub:'Paste a link to a YouTube or YouTube Music playlist or song (public or unlisted).',play:'Play',queue:'Queue',songs:'songs',
-howTitle:'How to listen',how1t:'1 · In a vehicle or with headphones',how1:'Open the radio wheel: the station is the last one, with the YT Music icon.',how2t:'2 · Change songs',how2:'With the wheel open, L2 / R2, or from this page.',how3t:'3 · Everything from here',how3:'The PS5 downloads and plays the audio; this page only controls it.',like:'Like (adds it to Liked Music)',liked:'Sent to Liked Music',endless:'Endless radio',notify:'Song notifications',endlessOn:'When the queue ends, the radio goes on with similar songs',endlessOff:'When the queue ends, it starts again',notifyOn:'A console notification with each song',notifyOff:'No song notifications',tabGames:'Game stations',gamesSub:'Full stations from other games, with their DJs and ads, as they are on YouTube. Tap one to play it on the radio.',history:'History',playNext:'Play next',queued:'Plays next',up:'Move up',down:'Move down',remove:'Remove'}};
+howTitle:'How to listen',how1t:'1 · In a vehicle or with headphones',how1:'Open the radio wheel: the station is the last one, with the YT Music icon.',how2t:'2 · Change songs',how2:'With the wheel open, L2 / R2, or from this page.',how3t:'3 · Everything from here',how3:'The PS5 downloads and plays the audio; this page only controls it.',like:'Like (adds it to Liked Music)',liked:'Sent to Liked Music',endless:'Endless radio',notify:'Song notifications',endlessOn:'When the queue ends, the radio goes on with similar songs',endlessOff:'When the queue ends, it starts again',notifyOn:'A console notification with each song',notifyOff:'No song notifications',tabGames:'Game stations',gamesSub:'Full stations from other games, with their DJs and ads, as they are on YouTube. Tap one to play it on the radio.',history:'History',onAir:'ON AIR',playNext:'Play next',queued:'Plays next',up:'Move up',down:'Move down',remove:'Remove'}};
 let LANG=(navigator.language||'').startsWith('es')?'es':'en';const t=k=>T[LANG][k]||k;
 const $=id=>document.getElementById(id);
 function applyLang(){document.documentElement.lang=LANG;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));$('q').placeholder=t('findPh');}
@@ -134,10 +154,15 @@ const GAMES=[['GTA Vice City',[['Flash FM','IH9X6LBrADs'],['V-Rock','51t5o0PQjZg
 ['GTA San Andreas',[['Radio Los Santos','nQByeQ8f6Fk'],['K-DST','LAoHCMu4xto'],['Bounce FM','KZUfoNjKAPU'],['K-Rose','89Fk57m1eYs'],['Radio X','LKo2DoOb5nc'],['CSR 103.9','ZxBUyIaPOo8'],['Playback FM','uvkkN2REaXQ'],['SF-UR','SlVicJ9SZt4']]],
 ['GTA IV',[['The Journey','rJvoeLBVccw'],['Liberty Rock Radio','7-XncPlc67s'],['Vladivostok FM','PWvpbK27bT0'],['The Beat 102.7','TcU3f6OX6gA'],['Electro-Choc','xOC0GwunvgA'],['Massive B Soundsystem 96.9','TjP8cGVqomo'],['Fusion FM','6V4U3FyneYc'],['Jazz Nation Radio 108.5','3K51DawYRwI']]],
 ['GTA V',[['Non-Stop-Pop FM','Fjp0wu3lEHk'],['Los Santos Rock Radio','xhXAJD_Q8uU'],['Radio Los Santos','C3_FSXZtRe8'],['West Coast Classics','z0Wf3IuZnf0'],['Space 103.2','6TnV43UWoqk'],['FlyLo FM','3P-ux63rHkU'],['The Lowdown 91.1','RT9h-C24idQ'],['Rebel Radio','HeLsaX1I5B4'],['Radio Mirror Park','SDWHIACuuaQ'],['Vinewood Boulevard Radio','5fnGyUc2eFs'],['East Los FM','xTpsoTmhdNc'],['The Lab','Xy75nA56vcc'],['Soulwax FM','EhsQZl8BFz8']]]];
-(()=>{let box=$('stations');GAMES.forEach(([game,list])=>{let h=document.createElement('div');h.className='game';h.textContent=game;let g=document.createElement('div');g.className='stations';
- list.forEach(([name,id])=>{let b=document.createElement('button');b.className='st';b.dataset.v=id;let n=document.createElement('b');n.textContent=name;let sp=document.createElement('span');sp.textContent=game;b.append(n,sp);
-  b.onclick=()=>post('/api/load',{url:'https://www.youtube.com/watch?v='+id,name:name}).then(()=>toast(t('nowOn')+': '+name)).catch(fail);g.appendChild(b);});box.append(h,g);});})();
-$('bLike').onclick=()=>post('/api/action',{action:'like'}).then(()=>toast(t('liked'))).catch(fail);
+let gameSel=0;
+function stations(){let box=$('stations'),tabs=$('games');tabs.replaceChildren();box.replaceChildren();
+ GAMES.forEach(([game],gi)=>{let b=document.createElement('button');b.textContent=game.replace('GTA ','');b.className=gi===gameSel?'sel':'';b.onclick=()=>{gameSel=gi;stations();};tabs.appendChild(b);});
+ let [game,list]=GAMES[gameSel];list.forEach(([name,id])=>{let b=document.createElement('button');b.className='st';b.dataset.v=id;b.title=name+' · '+game;
+  let a=document.createElement('span');a.className='art';a.style.backgroundImage='url("https://i.ytimg.com/vi/'+id+'/mqdefault.jpg")';
+  let l=document.createElement('em');l.className='live';l.textContent=t('onAir');let x=document.createElement('span');x.className='txt';let n=document.createElement('b');n.textContent=name;let sp=document.createElement('span');sp.className='g';sp.textContent=game;x.append(n,sp);b.append(a,l,x);
+  b.onclick=()=>post('/api/load',{url:'https://www.youtube.com/watch?v='+id,name:name}).then(()=>{current='v='+id;markSt();toast(t('nowOn')+': '+name);}).catch(fail);box.appendChild(b);});markSt();}
+function markSt(){document.querySelectorAll('.st').forEach(b=>b.classList.toggle('active',current.includes('v='+b.dataset.v)));}
+$('bLike').onclick=()=>post('/api/action',{action:'like'}).then(()=>{let b=$('bLike');b.classList.remove('on');void b.offsetWidth;b.classList.add('on');toast(t('liked'));}).catch(fail);
 let endless=true,notify=false;
 $('bEndless').onclick=()=>{let on=!endless;post('/api/action',{action:'endless',value:on?1:0}).then(()=>{endless=on;$('bEndless').classList.toggle('on',on);toast(t(on?'endlessOn':'endlessOff'));}).catch(fail);};
 $('bNotify').onclick=()=>{let on=!notify;post('/api/action',{action:'notify',value:on?1:0}).then(()=>{notify=on;$('bNotify').classList.toggle('on',on);toast(t(on?'notifyOn':'notifyOff'));}).catch(fail);};
@@ -162,7 +187,7 @@ function mark(){document.querySelectorAll('.tile').forEach(d=>{let on=current.in
 const PLAY='<path d="M8 5v14l11-7z"/>',PAUSE='<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
 let queueKey='',lastLang='',coverId='';
 async function update(){try{let s=await(await fetch('/api/status',{cache:'no-store'})).json();
- if(s.lang&&s.lang!==lastLang){lastLang=LANG=s.lang;applyLang();queueKey='';if(loaded)playlists();}document.body.classList.add('ready');
+ if(s.lang&&s.lang!==lastLang){lastLang=LANG=s.lang;applyLang();queueKey='';histKey='';stations();if(loaded)playlists();}document.body.classList.add('ready');
  $('station').textContent=s.name||'YT Music';document.title=(s.name||'YT Music')+' · Miami YTRadio';
  let cur=s.queue[s.index];let has=!!(cur&&s.title);
  $('title').textContent=has?s.title:t('nothing');$('artist').textContent=has?(cur.artist||''):t('pick');
@@ -170,7 +195,7 @@ async function update(){try{let s=await(await fetch('/api/status',{cache:'no-sto
  $('state').textContent=s.state;$('error').textContent=s.error;
  playing=!s.paused&&!s.stopped&&s.queue.length>0;shuffle=!!s.shuffle;$('bShuffle').classList.toggle('on',shuffle);$('bShuffle').title=t('shuffle');$('playIcon').innerHTML=playing?PAUSE:PLAY;
  $('pill').classList.toggle('on',!!s.game_ready);$('gameTxt').textContent=s.game_ready?t('connected'):t('waiting');
- current=s.url||'';mark();document.querySelectorAll('.st').forEach(b=>b.classList.toggle('active',current.includes('v='+b.dataset.v)));
+ current=s.url||'';mark();markSt();
  endless=s.endless!==false;notify=!!s.notify;$('bEndless').classList.toggle('on',endless);$('bNotify').classList.toggle('on',notify);$('bLike').title=t('like');
  let hk=JSON.stringify([(s.history||[]).map(h=>h.id),LANG]);if(hk!==histKey){histKey=hk;let hl=$('hist');hl.replaceChildren();(s.history||[]).forEach(h=>{let li=songRow(h);li.onclick=()=>post('/api/playnow',{id:h.id,title:h.title,artist:h.artist}).then(()=>toast(t('nowOn')+': '+h.title)).catch(fail);hl.appendChild(li);});}
  let a=s.account;$('accState').textContent=a.signed_in||a.code?'':a.state;$('accError').textContent=a.error;let flow=!a.signed_in&&!!a.code;
@@ -179,8 +204,8 @@ async function update(){try{let s=await(await fetch('/api/status',{cache:'no-sto
  if(a.signed_in&&!loaded){loaded=true;playlists();}if(!a.signed_in)loaded=false;
  let vol=$('volume');if(document.activeElement!==vol){vol.value=s.volume;$('volumeText').textContent=s.volume+'%';}
  $('qCount').textContent=s.queue.length?s.queue.length+' '+t('songs'):'';
- let key=JSON.stringify([s.queue.map(q=>q.id+q.title),s.index,LANG]);if(key!==queueKey){queueKey=key;let list=$('list');list.replaceChildren();s.queue.forEach((q,i)=>{let li=songRow(q);li.className=i===s.index?'cur':'';let a=document.createElement('div');a.className='acts';a.append(act('up','↑','up',i),act('down','↓','down',i));if(i!==s.index)a.append(act('remove','✕','remove',i));li.append(a);li.onclick=()=>post('/api/action',{action:'play',value:i}).catch(fail);list.appendChild(li);});
+ let key=JSON.stringify([s.queue.map(q=>q.id+q.title),s.index,LANG]);if(key!==queueKey){queueKey=key;let list=$('list');list.replaceChildren();s.queue.forEach((q,i)=>{let li=songRow(q);let nm=document.createElement('span');nm.className='num';nm.textContent=i+1;li.prepend(nm);li.className=i===s.index?'cur':'';let a=document.createElement('div');a.className='acts';a.append(act('up','↑','up',i),act('down','↓','down',i));if(i!==s.index)a.append(act('remove','✕','remove',i));li.append(a);li.onclick=()=>post('/api/action',{action:'play',value:i}).catch(fail);list.appendChild(li);});
   let c=list.querySelector('.cur');if(c&&$('queueBox').open)c.scrollIntoView({block:'nearest'});}
 }catch(e){document.body.classList.add('ready');$('pill').classList.remove('on');$('gameTxt').textContent=t('offline');}setTimeout(update,1500);}
-applyLang();update();setTimeout(()=>document.body.classList.add('ready'),1200);
+applyLang();stations();update();setTimeout(()=>document.body.classList.add('ready'),1200);
 </script></html>)HTML";

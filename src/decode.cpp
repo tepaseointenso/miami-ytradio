@@ -11,7 +11,8 @@ extern "C" {
 struct Input{const std::vector<unsigned char>&b;size_t pos=0;};
 static int rd(void *opaque,uint8_t *out,int n){auto&i=*(Input*)opaque;size_t k=std::min((size_t)n,i.b.size()-i.pos);if(!k)return AVERROR_EOF;memcpy(out,i.b.data()+i.pos,k);i.pos+=k;return (int)k;}
 static int64_t seek(void *opaque,int64_t off,int whence){auto&i=*(Input*)opaque;if(whence&AVSEEK_SIZE)return (int64_t)i.b.size();whence&=~AVSEEK_FORCE;int64_t p=whence==SEEK_SET?off:whence==SEEK_CUR?(int64_t)i.pos+off:whence==SEEK_END?(int64_t)i.b.size()+off:-1;if(p<0||(uint64_t)p>i.b.size())return AVERROR(EINVAL);i.pos=(size_t)p;return p;}
-bool decode_audio(const std::vector<unsigned char>&bytes,const PcmSink &sink,std::string &error){
+bool decode_audio(const std::vector<unsigned char>&bytes,const PcmSink &sink,std::string &error,double start_s,double *started_at){
+ if(started_at)*started_at=0;
  Input input{bytes};AVFormatContext *fmt=avformat_alloc_context();AVCodecContext *dec=nullptr;SwrContext *swr=nullptr;AVFrame *frame=av_frame_alloc();AVPacket *pkt=av_packet_alloc();
  AVIOContext *io=avio_alloc_context((unsigned char*)av_malloc(32768),32768,0,&input,rd,nullptr,seek);bool success=false,cancelled=false;int rc=0;
  if(!fmt||!frame||!pkt||!io){error="Sin memoria para decodificar";goto done;}
@@ -25,6 +26,7 @@ bool decode_audio(const std::vector<unsigned char>&bytes,const PcmSink &sink,std
  AVChannelLayout stereo=AV_CHANNEL_LAYOUT_STEREO;
  rc=swr_alloc_set_opts2(&swr,&stereo,AV_SAMPLE_FMT_S16,48000,&dec->ch_layout,dec->sample_fmt,dec->sample_rate,0,nullptr);if(rc<0)goto done;
  rc=swr_init(swr);if(rc<0)goto done;
+ if(start_s>1&&av_seek_frame(fmt,-1,(int64_t)(start_s*AV_TIME_BASE),AVSEEK_FLAG_BACKWARD)>=0){avcodec_flush_buffers(dec);if(started_at)*started_at=start_s;}
  auto receive=[&](){int r;while((r=avcodec_receive_frame(dec,frame))>=0){int count=swr_get_out_samples(swr,frame->nb_samples);std::vector<int16_t> pcm((size_t)count*2);uint8_t*out=(uint8_t*)pcm.data();int n=swr_convert(swr,&out,count,(const uint8_t**)frame->extended_data,frame->nb_samples);av_frame_unref(frame);if(n<0){rc=n;return false;}if(n&&!sink(pcm.data(),(size_t)n)){cancelled=true;return false;}}return r==AVERROR(EAGAIN)||r==AVERROR_EOF;};
  while((rc=av_read_frame(fmt,pkt))>=0){if(pkt->stream_index==stream){rc=avcodec_send_packet(dec,pkt);if(rc<0||!receive()){av_packet_unref(pkt);goto done;}}av_packet_unref(pkt);}
  if(rc!=AVERROR_EOF)goto done;

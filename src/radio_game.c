@@ -37,12 +37,25 @@ static void ring_guard(void){
  game_wr(s.ring+RING_END,pat,GUARD_N);
 }
 static int ring_fail_logged;
+/* vi-ytm 1.0.6 (issue #13): once a minute while the music plays, one line with the state of the audio path: ring
+   write / read positions, blocks played, gaps (under), calls / hits of the game's wave player, wave players of the
+   station in the last tick (RIX: last, ticks with more than one, max), the gain and live-radio idle. A strange sound
+   can then be matched with what the audio path was doing at that moment. */
+static void audio_diag(int64_t t);
 /* Live radio (vi-ytm 1.0.6): the game only runs the station's wave player while someone hears it (a car or headphones
    tuned to it), so the ring stayed full and the song waited, paused, for the next time you got in a car. Now, when the
    ring is full and the game hasn't read from it for a second, the music goes on without anyone listening: the decoded
    audio is dropped at real-time speed (48 frames a ms), and what was queued is dropped too (flush), so tuning back in
    lands in the middle of the song like on a real radio. The game's pause menu stops it (as the game's own radios). */
 static uint32_t idle_r;static int64_t idle_seen,idle_t;static int idle_on,idle_logged;static size_t idle_credit;
+static void audio_diag(int64_t t){
+ static int64_t next;static uint32_t last_frames,last_under;if(t<next)return;next=t+60000;
+ struct stream_ring st;uint32_t rix[4]={0};if(!ring_read(&st))return;rc_rd(g_base+0xE802C80u,rix,16);
+ if(st.frames==last_frames&&!idle_on)return;   /* nothing played since the last line */
+ lg("audio: w %u r %u blocks %u (+%u) under %u (+%u) calls %u hits %u players last %u doubled %u max %u gain %.6f idle %d",
+    st.w,st.r,st.frames,st.frames-last_frames,st.under,st.under-last_under,st.calls,st.hits,rix[1],rix[2],rix[3],(double)st.gain,idle_on);
+ last_frames=st.frames;last_under=st.under;
+}
 static size_t radio_idle_take(const struct stream_ring *s,size_t frames){
  int64_t t=now_ms();
  if(s->r!=idle_r||!idle_seen){idle_r=s->r;idle_seen=t;idle_on=0;return 0;}
@@ -158,7 +171,8 @@ void *radio_game_run(void *unused){
     if(own>0){struct pgroup g={"Custom radio",0,sizeof gCRG/sizeof gCRG[0],gCRG};int st=group_state(g_base,&g);
      ready=st==S_DONE||radio_patches_active()||(st==S_ORIG&&!apply_group(g_base,&g));
      lg("radio-only attach pid %d base %llx stations %u group state %d ready %d",pid,(unsigned long long)g_base,count,st,ready);
-     if(!ready)supported=0;
+     if(!ready){supported=0;   /* vi-ytm 1.0.6 (issue #12): say it on screen, not only in the log */
+      radio_notify(L("Miami YTRadio: esta versión del juego aún no es compatible (necesita la 01.002.001) u otro parche cambió el mismo sitio: radio apagada.","Miami YTRadio: this game version is not supported yet (needs 01.002.001) or another patch changed the same place: radio off."));}
     }else if(own==0||++tries>40){lg("radio-only attach: own block not available (%d): radio off this launch",own);supported=0;}
    }
    /* a payload replaced or a game state left mid-hop by an older build: the hop station's song line back (the station
@@ -168,7 +182,7 @@ void *radio_game_run(void *unused){
    pthread_mutex_unlock(&radio_mutex);
   }
   int64_t slow=0,fast=0,icon_t=0;
-  while(find_game()==pid){pthread_mutex_lock(&radio_mutex);if(ready){int64_t t=now_ms();if(t>=slow){slow=t+1000;rc_tick();ring_guard();}if(t>=fast){fast=t+250;rc_fast();}rc_pad();if(name_ready&&g_rc_state==2&&g_ri==1){name_prefill();ri_label();ri_tt();lv_tick();if(t>=icon_t){icon_t=t+250;ri_icon();}ic_follow();}}pthread_mutex_unlock(&radio_mutex);usleep(50000);}
+  while(find_game()==pid){pthread_mutex_lock(&radio_mutex);if(ready){int64_t t=now_ms();if(t>=slow){slow=t+1000;rc_tick();ring_guard();audio_diag(t);}if(t>=fast){fast=t+250;rc_fast();}rc_pad();if(name_ready&&g_rc_state==2&&g_ri==1){name_prefill();ri_label();ri_tt();lv_tick();if(t>=icon_t){icon_t=t+250;ri_icon();}ic_follow();}}pthread_mutex_unlock(&radio_mutex);usleep(50000);}
   pthread_mutex_lock(&radio_mutex);radio_attached=0;g_game=0;g_pid=-1;g_own=0;g_cr3=0;g_proc=0;pthread_mutex_unlock(&radio_mutex);   /* vi-ytm 1.0.5: never walk the closed game's page tables */
  }
  return NULL;

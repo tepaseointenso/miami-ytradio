@@ -54,6 +54,11 @@ details summary:after{content:'▾';color:var(--mute);margin-left:auto}details[o
 .q .t{min-width:0}.q .t b,.q .t span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.q .t b{font-weight:500;font-size:14px}.q .t span{font-size:12px;color:var(--mute)}
 .songs{max-height:520px}.songs li .go{margin-left:auto;flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--pink),var(--sun));color:#3B146B;opacity:.85}.songs li .go svg{width:16px;height:16px;fill:currentColor}.songs li:hover .go{opacity:1}.q li.cur{background:rgba(243,106,120,.18)}.q li.cur b{color:var(--sun);font-weight:700}
 .help{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;color:var(--mute);font-size:14px}.help div{background:rgba(20,4,40,.4);border:1px solid var(--line);border-radius:14px;padding:14px}.help b{color:var(--text);display:block;margin-bottom:4px}
+.opts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.chip{font-size:13px;padding:7px 12px;border-radius:99px}.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.q li .acts{margin-left:auto;display:flex;gap:4px;flex:none}.q li .acts button{width:32px;height:32px;padding:0;border-radius:50%;font-size:14px;line-height:1}
+.songs li .nx{margin-left:auto;flex:none;font-size:12px;padding:6px 10px;border-radius:99px}.songs li .nx+.go{margin-left:6px}
+.game{margin:16px 0 8px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--sun);font-weight:800}.game:first-child{margin-top:0}
+.stations{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.st{text-align:left;border-radius:14px;padding:12px;background:var(--card2)}.st b{display:block;font-size:14px}.st span{font-size:12px;color:var(--mute)}.st.active{border-color:var(--pink);box-shadow:0 0 0 2px rgba(243,106,120,.45)}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:rgba(59,20,107,.92);border:1px solid rgba(243,106,120,.6);color:#ffe3ea;padding:12px 18px;border-radius:12px;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none}.toast.show{opacity:1}
 @media(max-width:620px){body:before{background-position:86% bottom}.now{flex-direction:column;text-align:center}.controls{justify-content:center}.vol{margin:6px auto 0}.cover{width:180px;height:180px}.info{width:100%}.pill span{display:none}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.wrap{padding:14px 12px 50px}.card{padding:16px}}
 </style>
@@ -65,11 +70,13 @@ details summary:after{content:'▾';color:var(--mute);margin-left:auto}details[o
 <div class="controls"><button class="ib" id="bShuffle"><svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4zm.3 9.4-1.4 1.4 3.1 3.1-2 2H20v-5.5l-2 2z"/></svg></button> <button class="ib" data-action="prev" id="bPrev"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
 <button class="ib big" id="bPlay"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
 <button class="ib" data-action="next" id="bNext"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+<button class="ib" id="bLike"><svg viewBox="0 0 24 24"><path d="M12 21.4 10.6 20C5.4 15.4 2 12.3 2 8.5 2 5.4 4.4 3 7.5 3c1.7 0 3.4.8 4.5 2.1C13.1 3.8 14.8 3 16.5 3 19.6 3 22 5.4 22 8.5c0 3.8-3.4 6.9-8.6 11.5z"/></svg></button>
 <div class="vol"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg><input id="volume" type="range" min="0" max="200" value="100"><span id="volumeText">100%</span></div></div>
+<div class="opts"><button class="chip" id="bEndless" data-t="endless"></button><button class="chip" id="bNotify" data-t="notify"></button></div>
 </div></section>
 
 <section class="card"><h2 data-t="choose"></h2><p class="sub" data-t="chooseSub"></p>
-<div class="tabs"><button id="tabMine" class="sel" data-t="tabMine"></button><button id="tabFind" data-t="tabFind"></button><button id="tabLink" data-t="tabLink"></button></div>
+<div class="tabs"><button id="tabMine" class="sel" data-t="tabMine"></button><button id="tabFind" data-t="tabFind"></button><button id="tabLink" data-t="tabLink"></button><button id="tabGames" data-t="tabGames"></button></div>
 <div id="paneMine">
  <div id="out"><p data-t="signInWhy"></p><button class="primary" id="login" data-t="signIn"></button></div>
  <div id="flow" class="hidden"><div class="steps">
@@ -82,10 +89,13 @@ details summary:after{content:'▾';color:var(--mute);margin-left:auto}details[o
 </div>
 <div id="paneFind" class="hidden"><p class="sub" data-t="findSub"></p><form class="row" id="findForm"><input id="q" type="search" autocomplete="off" enterkeyhint="search"><button class="primary" id="findBtn" data-t="find"></button></form>
  <p class="state" id="findState"></p><ul class="q songs" id="results"></ul></div>
+<div id="paneGames" class="hidden"><p class="sub" data-t="gamesSub"></p><div id="stations"></div></div>
 <div id="paneLink" class="hidden"><p class="sub" data-t="linkSub"></p><div class="row"><input id="url" type="url" placeholder="https://music.youtube.com/playlist?list=…"><button class="primary" id="load" data-t="play"></button></div></div>
 </section>
 
 <section class="card"><details id="queueBox"><summary><h2 data-t="queue"></h2><span class="sub" id="qCount" style="margin:0"></span></summary><ul class="q" id="list"></ul></details></section>
+
+<section class="card"><details id="histBox"><summary><h2 data-t="history"></h2></summary><ul class="q" id="hist"></ul></details></section>
 
 <section class="card"><h2 data-t="howTitle"></h2><div class="help" style="margin-top:12px"><div><b data-t="how1t"></b><span data-t="how1"></span></div><div><b data-t="how2t"></b><span data-t="how2"></span></div><div><b data-t="how3t"></b><span data-t="how3"></span></div></div></section>
 </div><div class="toast" id="toast"></div>
@@ -96,14 +106,14 @@ signInWhy:'Conecta tu cuenta de YouTube para ver tus playlists, también las pri
 step1:'En el móvil o el ordenador abre',step2:'Escribe este código:',step3:'Elige tu cuenta y acepta. Esta página se actualiza sola.',copy:'Copiar',copied:'Copiado',cancel:'Cancelar',
 refresh:'Actualizar',signOut:'Cerrar sesión',confirmOut:'¿Cerrar la sesión de YouTube en la consola?',loadingPl:'Cargando tus playlists…',noPl:'No se pudieron leer tus playlists',emptyPl:'No hay playlists en tu cuenta',playing:'Sonando',
 linkSub:'Pega el enlace de una playlist o canción de YouTube o YouTube Music (pública u oculta).',play:'Reproducir',queue:'Cola',songs:'canciones',
-howTitle:'Cómo escucharla',how1t:'1 · En un vehículo o con audífonos',how1:'Abre la rueda de radio: la emisora es la última, con el icono de YT Music.',how2t:'2 · Cambia de canción',how2:'Con la rueda abierta, L2 / R2, o desde esta página.',how3t:'3 · Todo desde aquí',how3:'La PS5 descarga y reproduce el audio; esta página solo la controla.'},
+howTitle:'Cómo escucharla',how1t:'1 · En un vehículo o con audífonos',how1:'Abre la rueda de radio: la emisora es la última, con el icono de YT Music.',how2t:'2 · Cambia de canción',how2:'Con la rueda abierta, L2 / R2, o desde esta página.',how3t:'3 · Todo desde aquí',how3:'La PS5 descarga y reproduce el audio; esta página solo la controla.',like:'Me gusta (se añade a «Música que me gusta»)',liked:'Enviado a Me gusta',endless:'Radio sin fin',notify:'Avisos de canción',endlessOn:'Al acabar la cola, la radio sigue con canciones parecidas',endlessOff:'Al acabar la cola, vuelve a empezar',notifyOn:'Aviso en la consola con cada canción',notifyOff:'Sin avisos de canción',tabGames:'Radios de juegos',gamesSub:'Emisoras completas de otros juegos, con sus locutores y anuncios, tal como están en YouTube. Tócala y suena en la radio.',history:'Historial',playNext:'A continuación',queued:'Sonará a continuación',up:'Subir',down:'Bajar',remove:'Quitar'},
 en:{shuffleOn:'Shuffle on',shuffleOff:'Shuffle off',shuffle:'Shuffle',tagline:'YouTube Music on the Miami Simulator radio',nowPlaying:'Now playing',nothing:'Nothing playing',pick:'Pick a playlist below',connected:'Radio connected',waiting:'Waiting for Miami Simulator',offline:'No connection to the PS5',
 choose:'What do you want to hear?',chooseSub:'Pick a playlist: its name becomes the station name on the wheel.',tabMine:'My playlists',tabLink:'Paste a link',tabFind:'Search',findSub:'Search for a song or an artist and tap it: it plays now, then the radio goes on with your playlist.',find:'Search',findPh:'Song or artist…',searching:'Searching…',noResults:'No results',nowOn:'Now playing on the radio',
 signInWhy:'Connect your YouTube account to see your playlists, private ones and “Liked music” too.',signIn:'Connect with YouTube',
 step1:'On your phone or computer open',step2:'Enter this code:',step3:'Pick your account and allow. This page updates by itself.',copy:'Copy',copied:'Copied',cancel:'Cancel',
 refresh:'Refresh',signOut:'Sign out',confirmOut:'Sign out of YouTube on the console?',loadingPl:'Loading your playlists…',noPl:'Could not read your playlists',emptyPl:'No playlists in your account',playing:'Playing',
 linkSub:'Paste a link to a YouTube or YouTube Music playlist or song (public or unlisted).',play:'Play',queue:'Queue',songs:'songs',
-howTitle:'How to listen',how1t:'1 · In a vehicle or with headphones',how1:'Open the radio wheel: the station is the last one, with the YT Music icon.',how2t:'2 · Change songs',how2:'With the wheel open, L2 / R2, or from this page.',how3t:'3 · Everything from here',how3:'The PS5 downloads and plays the audio; this page only controls it.'}};
+howTitle:'How to listen',how1t:'1 · In a vehicle or with headphones',how1:'Open the radio wheel: the station is the last one, with the YT Music icon.',how2t:'2 · Change songs',how2:'With the wheel open, L2 / R2, or from this page.',how3t:'3 · Everything from here',how3:'The PS5 downloads and plays the audio; this page only controls it.',like:'Like (adds it to Liked Music)',liked:'Sent to Liked Music',endless:'Endless radio',notify:'Song notifications',endlessOn:'When the queue ends, the radio goes on with similar songs',endlessOff:'When the queue ends, it starts again',notifyOn:'A console notification with each song',notifyOff:'No song notifications',tabGames:'Game stations',gamesSub:'Full stations from other games, with their DJs and ads, as they are on YouTube. Tap one to play it on the radio.',history:'History',playNext:'Play next',queued:'Plays next',up:'Move up',down:'Move down',remove:'Remove'}};
 let LANG=(navigator.language||'').startsWith('es')?'es':'en';const t=k=>T[LANG][k]||k;
 const $=id=>document.getElementById(id);
 function applyLang(){document.documentElement.lang=LANG;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));$('q').placeholder=t('findPh');}
@@ -111,14 +121,29 @@ let toastT;function toast(m){let e=$('toast');e.textContent=m;e.classList.add('s
 async function post(path,data){let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-VI-YTM':'1'},body:JSON.stringify(data||{})});if(!r.ok)throw Error(await r.text());}
 const fail=e=>toast(e.message);
 const thumb=id=>id?'https://i.ytimg.com/vi/'+encodeURIComponent(id)+'/mqdefault.jpg':'';
-function tab(n){['Mine','Find','Link'].forEach(k=>{$('tab'+k).classList.toggle('sel',k===n);$('pane'+k).classList.toggle('hidden',k!==n);});if(n==='Find')$('q').focus();}
-$('tabMine').onclick=()=>tab('Mine');$('tabFind').onclick=()=>tab('Find');$('tabLink').onclick=()=>tab('Link');
+function tab(n){['Mine','Find','Link','Games'].forEach(k=>{$('tab'+k).classList.toggle('sel',k===n);$('pane'+k).classList.toggle('hidden',k!==n);});if(n==='Find')$('q').focus();}
+$('tabMine').onclick=()=>tab('Mine');$('tabFind').onclick=()=>tab('Find');$('tabLink').onclick=()=>tab('Link');$('tabGames').onclick=()=>tab('Games');
 const GO='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';let findN=0;
 $('findForm').onsubmit=async e=>{e.preventDefault();let q=$('q').value.trim();if(!q)return;let n=++findN,box=$('results');$('findState').textContent=t('searching');$('findBtn').disabled=true;
  try{let r=await(await fetch('/api/search?q='+encodeURIComponent(q),{cache:'no-store'})).json();if(n!==findN)return;box.replaceChildren();$('findState').textContent=r.songs.length?'':(r.error||t('noResults'));
-  r.songs.forEach(x=>{let li=document.createElement('li');let img=document.createElement('img');img.loading='lazy';img.referrerPolicy='no-referrer';img.src=thumb(x.id);let d=document.createElement('div');d.className='t';let b=document.createElement('b');b.textContent=x.title;let sp=document.createElement('span');sp.textContent=x.artist;d.append(b,sp);let g=document.createElement('i');g.className='go';g.innerHTML=GO;li.append(img,d,g);
+  r.songs.forEach(x=>{let li=document.createElement('li');let img=document.createElement('img');img.loading='lazy';img.referrerPolicy='no-referrer';img.src=thumb(x.id);let d=document.createElement('div');d.className='t';let b=document.createElement('b');b.textContent=x.title;let sp=document.createElement('span');sp.textContent=x.artist;d.append(b,sp);let g=document.createElement('i');g.className='go';g.innerHTML=GO;let nx=document.createElement('button');nx.className='nx';nx.textContent=t('playNext');nx.onclick=ev=>{ev.stopPropagation();post('/api/playnext',{id:x.id,title:x.title,artist:x.artist}).then(()=>toast(t('queued')+': '+x.title)).catch(fail);};li.append(img,d,nx,g);
    li.onclick=()=>post('/api/playnow',{id:x.id,title:x.title,artist:x.artist}).then(()=>toast(t('nowOn')+': '+x.title)).catch(fail);box.appendChild(li);});}
  catch(err){if(n===findN)$('findState').textContent=t('noResults');}finally{if(n===findN)$('findBtn').disabled=false;}};
+/* Full radio stations of other games, uploaded to YouTube (GTARadioSoundtracks channel); each one plays as a single long song */
+const GAMES=[['GTA Vice City',[['Flash FM','IH9X6LBrADs'],['V-Rock','51t5o0PQjZg'],['Fever 105','UQ5mXkJqnb4'],['Wildstyle','F83ko1SAFDY'],['Emotion 98.3','9mOExO2BIEQ'],['Wave 103','9h9oGETYjuc'],['Radio Espantoso','qleI4nDxAI8']]],
+['GTA San Andreas',[['Radio Los Santos','nQByeQ8f6Fk'],['K-DST','LAoHCMu4xto'],['Bounce FM','KZUfoNjKAPU'],['K-Rose','89Fk57m1eYs'],['Radio X','LKo2DoOb5nc'],['CSR 103.9','ZxBUyIaPOo8'],['Playback FM','uvkkN2REaXQ'],['SF-UR','SlVicJ9SZt4']]],
+['GTA IV',[['The Journey','rJvoeLBVccw'],['Liberty Rock Radio','7-XncPlc67s'],['Vladivostok FM','PWvpbK27bT0'],['The Beat 102.7','TcU3f6OX6gA'],['Electro-Choc','xOC0GwunvgA'],['Massive B Soundsystem 96.9','TjP8cGVqomo'],['Fusion FM','6V4U3FyneYc'],['Jazz Nation Radio 108.5','3K51DawYRwI']]],
+['GTA V',[['Non-Stop-Pop FM','Fjp0wu3lEHk'],['Los Santos Rock Radio','xhXAJD_Q8uU'],['Radio Los Santos','C3_FSXZtRe8'],['West Coast Classics','z0Wf3IuZnf0'],['Space 103.2','6TnV43UWoqk'],['FlyLo FM','3P-ux63rHkU'],['The Lowdown 91.1','RT9h-C24idQ'],['Rebel Radio','HeLsaX1I5B4'],['Radio Mirror Park','SDWHIACuuaQ'],['Vinewood Boulevard Radio','5fnGyUc2eFs'],['East Los FM','xTpsoTmhdNc'],['The Lab','Xy75nA56vcc'],['Soulwax FM','EhsQZl8BFz8']]]];
+(()=>{let box=$('stations');GAMES.forEach(([game,list])=>{let h=document.createElement('div');h.className='game';h.textContent=game;let g=document.createElement('div');g.className='stations';
+ list.forEach(([name,id])=>{let b=document.createElement('button');b.className='st';b.dataset.v=id;let n=document.createElement('b');n.textContent=name;let sp=document.createElement('span');sp.textContent=game;b.append(n,sp);
+  b.onclick=()=>post('/api/load',{url:'https://www.youtube.com/watch?v='+id,name:name}).then(()=>toast(t('nowOn')+': '+name)).catch(fail);g.appendChild(b);});box.append(h,g);});})();
+$('bLike').onclick=()=>post('/api/action',{action:'like'}).then(()=>toast(t('liked'))).catch(fail);
+let endless=true,notify=false;
+$('bEndless').onclick=()=>{let on=!endless;post('/api/action',{action:'endless',value:on?1:0}).then(()=>{endless=on;$('bEndless').classList.toggle('on',on);toast(t(on?'endlessOn':'endlessOff'));}).catch(fail);};
+$('bNotify').onclick=()=>{let on=!notify;post('/api/action',{action:'notify',value:on?1:0}).then(()=>{notify=on;$('bNotify').classList.toggle('on',on);toast(t(on?'notifyOn':'notifyOff'));}).catch(fail);};
+function songRow(q){let li=document.createElement('li');let img=document.createElement('img');img.loading='lazy';img.referrerPolicy='no-referrer';img.src=thumb(q.id);let d=document.createElement('div');d.className='t';let b=document.createElement('b');b.textContent=q.title;let sp=document.createElement('span');sp.textContent=q.artist||'';d.append(b,sp);li.append(img,d);return li;}
+function act(label,txt,action,i){let b=document.createElement('button');b.textContent=txt;b.title=t(label);b.onclick=ev=>{ev.stopPropagation();post('/api/action',{action:action,value:i}).catch(fail);};return b;}
+let histKey='';
 $('load').onclick=()=>{let u=$('url').value.trim();if(u)post('/api/load',{url:u}).catch(fail);};
 document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>post('/api/action',{action:b.dataset.action}).catch(fail));
 let shuffle=false;$('bShuffle').onclick=()=>{let on=!shuffle;post('/api/action',{action:'shuffle',value:on?1:0}).then(()=>{shuffle=on;$('bShuffle').classList.toggle('on',on);toast(t(on?'shuffleOn':'shuffleOff'));}).catch(fail);}; let playing=false;$('bPlay').onclick=()=>post('/api/action',{action:playing?'pause':'resume'}).catch(fail);
@@ -145,14 +170,16 @@ async function update(){try{let s=await(await fetch('/api/status',{cache:'no-sto
  $('state').textContent=s.state;$('error').textContent=s.error;
  playing=!s.paused&&!s.stopped&&s.queue.length>0;shuffle=!!s.shuffle;$('bShuffle').classList.toggle('on',shuffle);$('bShuffle').title=t('shuffle');$('playIcon').innerHTML=playing?PAUSE:PLAY;
  $('pill').classList.toggle('on',!!s.game_ready);$('gameTxt').textContent=s.game_ready?t('connected'):t('waiting');
- current=s.url||'';mark();
+ current=s.url||'';mark();document.querySelectorAll('.st').forEach(b=>b.classList.toggle('active',current.includes('v='+b.dataset.v)));
+ endless=s.endless!==false;notify=!!s.notify;$('bEndless').classList.toggle('on',endless);$('bNotify').classList.toggle('on',notify);$('bLike').title=t('like');
+ let hk=JSON.stringify([(s.history||[]).map(h=>h.id),LANG]);if(hk!==histKey){histKey=hk;let hl=$('hist');hl.replaceChildren();(s.history||[]).forEach(h=>{let li=songRow(h);li.onclick=()=>post('/api/playnow',{id:h.id,title:h.title,artist:h.artist}).then(()=>toast(t('nowOn')+': '+h.title)).catch(fail);hl.appendChild(li);});}
  let a=s.account;$('accState').textContent=a.signed_in||a.code?'':a.state;$('accError').textContent=a.error;let flow=!a.signed_in&&!!a.code;
  $('out').classList.toggle('hidden',a.signed_in||flow);$('flow').classList.toggle('hidden',!flow);$('in').classList.toggle('hidden',!a.signed_in);
  if(flow){$('code').textContent=a.code;$('codeurl').textContent=a.url.replace(/^https?:\/\//,'');$('codeurl').href=a.url;}
  if(a.signed_in&&!loaded){loaded=true;playlists();}if(!a.signed_in)loaded=false;
  let vol=$('volume');if(document.activeElement!==vol){vol.value=s.volume;$('volumeText').textContent=s.volume+'%';}
  $('qCount').textContent=s.queue.length?s.queue.length+' '+t('songs'):'';
- let key=JSON.stringify([s.queue.length,s.queue[0]&&s.queue[0].id,s.index,LANG]);if(key!==queueKey){queueKey=key;let list=$('list');list.replaceChildren();s.queue.forEach((q,i)=>{let li=document.createElement('li');li.className=i===s.index?'cur':'';let img=document.createElement('img');img.loading='lazy';img.referrerPolicy='no-referrer';img.src=thumb(q.id);let d=document.createElement('div');d.className='t';let b=document.createElement('b');b.textContent=q.title;let sp=document.createElement('span');sp.textContent=q.artist||'';d.append(b,sp);li.append(img,d);li.onclick=()=>post('/api/action',{action:'play',value:i}).catch(fail);list.appendChild(li);});
+ let key=JSON.stringify([s.queue.map(q=>q.id+q.title),s.index,LANG]);if(key!==queueKey){queueKey=key;let list=$('list');list.replaceChildren();s.queue.forEach((q,i)=>{let li=songRow(q);li.className=i===s.index?'cur':'';let a=document.createElement('div');a.className='acts';a.append(act('up','↑','up',i),act('down','↓','down',i));if(i!==s.index)a.append(act('remove','✕','remove',i));li.append(a);li.onclick=()=>post('/api/action',{action:'play',value:i}).catch(fail);list.appendChild(li);});
   let c=list.querySelector('.cur');if(c&&$('queueBox').open)c.scrollIntoView({block:'nearest'});}
 }catch(e){document.body.classList.add('ready');$('pill').classList.remove('on');$('gameTxt').textContent=t('offline');}setTimeout(update,1500);}
 applyLang();update();setTimeout(()=>document.body.classList.add('ready'),1200);

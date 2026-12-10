@@ -48,39 +48,85 @@ std::vector<Found> source_search(const std::string &q,std::string &error){
  yt::log::line("search \"%s\": %zu songs",q.c_str(),out.size());return out;
 }
 struct Transfer{Song *song;const std::atomic<unsigned>*generation;unsigned expected;};
-static size_t collect(char *p,size_t a,size_t b,void *opaque){auto&t=*(Transfer*)opaque;size_t n=a*b;if(t.generation->load()!=t.expected||n>32*1024*1024-t.song->bytes.size())return 0;t.song->bytes.insert(t.song->bytes.end(),p,p+n);return n;}
+static size_t collect(char *p,size_t a,size_t b,void *opaque){auto&t=*(Transfer*)opaque;size_t n=a*b;if(t.generation->load()!=t.expected||n>160u*1024*1024-t.song->bytes.size())return 0;t.song->bytes.insert(t.song->bytes.end(),p,p+n);return n;}
 static int progress(void *opaque,curl_off_t,curl_off_t,curl_off_t,curl_off_t){auto&t=*(Transfer*)opaque;return t.generation->load()!=t.expected;}
-Song source_song(const Track &track,const std::atomic<unsigned> &generation,unsigned expected){
- Song song;song.track=track;yt::InnerTube y;y.set_timeout(8);std::vector<yt::VideoInfo> variants;std::string error;
- if(!y.player_variants(track.id,&variants,&error)){song.error=error;return song;}
- for(auto&v:variants){if(generation.load()!=expected)return song;std::vector<yt::Format> audio;
-  for(auto&f:v.formats)if(yt::is_audio_codec(f.codec)&&f.content_length<=32*1024*1024)audio.push_back(f);
-  std::sort(audio.begin(),audio.end(),[](const auto&a,const auto&b){return a.bitrate>b.bitrate;});
-  yt::Descrambler decipher;
-  for(auto&f:audio){if(generation.load()!=expected)return song;std::string url=f.url;
-   if(f.ciphered){if(!decipher.ready()&&!decipher.prepare(v.player_js_url,&error))continue;url=decipher.descramble(f.cipher_url,f.cipher_s,f.cipher_sp,&error);if(url.empty())continue;}
-   song.bytes.clear();
-   CURLcode rc=CURLE_OK;long status=0;bool complete=false;
-   const size_t chunk=256*1024;
-   while(song.bytes.size()<32*1024*1024){
-    size_t before=song.bytes.size();
-    if(f.content_length>0&&before>=(size_t)f.content_length){complete=true;break;}
-    size_t last=before+chunk-1;if(f.content_length>0&&last>=(size_t)f.content_length)last=(size_t)f.content_length-1;
-    std::string range=std::to_string(before)+"-"+std::to_string(last);
-    CURL*c=curl_easy_init();if(!c){song.error="curl init";return song;}
+/* One song's audio, whole, in memory (decode.cpp plays it from there).
+   vi-ytm 1.0.6:
+   - pass 0 asks only the client that answered last time (it used to ask all five on every song, four refused);
+   - a 403 on a format ends that answer (its other formats got 403 too, radio.log of issue #13): the next pass asks
+     YouTube again for fresh links, from every client;
+   - songs that need the age check get a last pass through the signed-in account;
+   - long videos (full radio station recordings, an hour or more) fit: the best format up to 48 MB, else the smallest up
+     to 160 MB (6 h at the lowest bitrate). */
+static const size_t kSongMax=160u*1024*1024,kSongGood=48u*1024*1024;
+static bool fetch_format(Song &song,const std::string &url,const yt::Format &f,const yt::VideoInfo &v,const Track &track,
+                         const std::atomic<unsigned> &generation,unsigned expected,long &status,std::string &error){
+ song.bytes.clear();
+ CURLcode rc=CURLE_OK;status=0;bool complete=false;
+ const size_t chunk=1024*1024;
+ if(f.content_length>0)song.bytes.reserve((size_t)f.content_length);
+ while(song.bytes.size()<kSongMax){
+  size_t before=song.bytes.size();
+  if(f.content_length>0&&before>=(size_t)f.content_length){complete=true;break;}
+  size_t last=before+chunk-1;if(f.content_length>0&&last>=(size_t)f.content_length)last=(size_t)f.content_length-1;
+  std::string range=std::to_string(before)+"-"+std::to_string(last);
+  CURL*c=curl_easy_init();if(!c){error="curl init";return false;}
 #ifndef VI_YTM_HOST
-    console_curl_setup(c);
+  console_curl_setup(c);
 #endif
-    Transfer t{&song,&generation,expected};curl_easy_setopt(c,CURLOPT_URL,url.c_str());curl_easy_setopt(c,CURLOPT_RANGE,range.c_str());curl_easy_setopt(c,CURLOPT_NOSIGNAL,1L);curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,1L);curl_easy_setopt(c,CURLOPT_MAXREDIRS,3L);curl_easy_setopt(c,CURLOPT_CONNECTTIMEOUT,8L);curl_easy_setopt(c,CURLOPT_TIMEOUT,20L);curl_easy_setopt(c,CURLOPT_LOW_SPEED_LIMIT,1024L);curl_easy_setopt(c,CURLOPT_LOW_SPEED_TIME,10L);curl_easy_setopt(c,CURLOPT_WRITEFUNCTION,collect);curl_easy_setopt(c,CURLOPT_WRITEDATA,&t);curl_easy_setopt(c,CURLOPT_NOPROGRESS,0L);curl_easy_setopt(c,CURLOPT_XFERINFOFUNCTION,progress);curl_easy_setopt(c,CURLOPT_XFERINFODATA,&t);
-    rc=curl_easy_perform(c);curl_easy_getinfo(c,CURLINFO_RESPONSE_CODE,&status);curl_easy_cleanup(c);
-    if(rc!=CURLE_OK||status<200||status>=300)break;
-    if(status==200){complete=before==0;break;}
-    if(song.bytes.size()==before)break;
-    if(f.content_length<=0&&song.bytes.size()-before<chunk){complete=true;break;}
+  Transfer t{&song,&generation,expected};curl_easy_setopt(c,CURLOPT_URL,url.c_str());curl_easy_setopt(c,CURLOPT_RANGE,range.c_str());curl_easy_setopt(c,CURLOPT_NOSIGNAL,1L);curl_easy_setopt(c,CURLOPT_FOLLOWLOCATION,1L);curl_easy_setopt(c,CURLOPT_MAXREDIRS,3L);curl_easy_setopt(c,CURLOPT_CONNECTTIMEOUT,8L);curl_easy_setopt(c,CURLOPT_TIMEOUT,30L);curl_easy_setopt(c,CURLOPT_LOW_SPEED_LIMIT,1024L);curl_easy_setopt(c,CURLOPT_LOW_SPEED_TIME,10L);curl_easy_setopt(c,CURLOPT_WRITEFUNCTION,collect);curl_easy_setopt(c,CURLOPT_WRITEDATA,&t);curl_easy_setopt(c,CURLOPT_NOPROGRESS,0L);curl_easy_setopt(c,CURLOPT_XFERINFOFUNCTION,progress);curl_easy_setopt(c,CURLOPT_XFERINFODATA,&t);
+  rc=curl_easy_perform(c);curl_easy_getinfo(c,CURLINFO_RESPONSE_CODE,&status);curl_easy_cleanup(c);
+  if(rc!=CURLE_OK||status<200||status>=300)break;
+  if(status==200){complete=before==0;break;}
+  if(song.bytes.size()==before)break;
+  if(f.content_length<=0&&song.bytes.size()-before<chunk){complete=true;break;}
+ }
+ yt::log::line("audio id=%s client=%s itag=%d http=%ld bytes=%zu complete=%d result=%d",track.id.c_str(),v.client.c_str(),f.itag,status,song.bytes.size(),complete,(int)rc);
+ if(complete&&rc==CURLE_OK&&!song.bytes.empty())return true;
+ error="YouTube audio HTTP "+std::to_string(status)+" / "+curl_easy_strerror(rc);return false;
+}
+static std::vector<yt::Format> pick_formats(const yt::VideoInfo &v){
+ std::vector<yt::Format> audio;
+ for(auto&f:v.formats)if(yt::is_audio_codec(f.codec)&&f.content_length<=(long long)kSongMax)audio.push_back(f);
+ std::sort(audio.begin(),audio.end(),[](const auto&a,const auto&b){
+  bool ag=a.content_length<=(long long)kSongGood,bg=b.content_length<=(long long)kSongGood;
+  if(ag!=bg)return ag;                                       /* the ones that fit in 48 MB first, best bitrate first */
+  return ag?a.bitrate>b.bitrate:a.content_length<b.content_length;});   /* then the smallest of the big ones */
+ return audio;
+}
+Song source_song(const Track &track,const std::atomic<unsigned> &generation,unsigned expected){
+ Song song;song.track=track;std::string error;
+ for(int pass=0;pass<3;pass++){
+  if(generation.load()!=expected)return song;
+  yt::InnerTube y;y.set_timeout(8);std::vector<yt::VideoInfo> variants;std::string perr;
+  if(pass==0)y.set_first_answer(true);
+  if(pass==2){std::string token=account_token();bool age=error.find("age")!=std::string::npos||error.find("edad")!=std::string::npos||error.find("Sign in")!=std::string::npos;
+   if(token.empty()||!age)break;y.set_access_token(token);yt::log::line("song %s: trying through the account (%s)",track.id.c_str(),error.c_str());}
+  if(!y.player_variants(track.id,&variants,&perr)){error=perr;if(pass==0)continue;if(pass==1)continue;break;}
+  for(auto&v:variants){if(generation.load()!=expected)return song;
+   yt::Descrambler decipher;
+   for(auto&f:pick_formats(v)){if(generation.load()!=expected)return song;std::string url=f.url;
+    if(f.ciphered){if(!decipher.ready()&&!decipher.prepare(v.player_js_url,&error))continue;url=decipher.descramble(f.cipher_url,f.cipher_s,f.cipher_sp,&error);if(url.empty())continue;}
+    long status=0;
+    if(fetch_format(song,url,f,v,track,generation,expected,status,error)){if(!v.title.empty())song.track.title=v.title;if(song.track.artist.empty())song.track.artist=artist_name(v.author);song.length_s=v.length_s;return song;}
+    if(status==403)break;                                    /* this answer's links are refused: the next answer / pass */
    }
-   yt::log::line("audio id=%s client=%s itag=%d http=%ld bytes=%zu complete=%d result=%d",track.id.c_str(),v.client.c_str(),f.itag,status,song.bytes.size(),complete,(int)rc);
-   if(complete&&rc==CURLE_OK&&!song.bytes.empty()){if(!v.title.empty())song.track.title=v.title;if(song.track.artist.empty())song.track.artist=artist_name(v.author);return song;}error="YouTube audio HTTP "+std::to_string(status)+" / "+curl_easy_strerror(rc);
   }
  }
- song.bytes.clear();song.error=error.empty()?"YouTube no ofrecio audio reproducible":error;return song;
+ song.bytes.clear();song.bytes.shrink_to_fit();song.error=error.empty()?"YouTube no ofrecio audio reproducible":error;return song;
+}
+std::vector<Track> source_related(const std::string &id,bool long_form){
+ std::vector<Track> out;yt::InnerTube y;y.set_timeout(8);yt::FeedPage fp;
+ if(!y.related(id,&fp)){yt::log::line("related %s: %s",id.c_str(),fp.error.c_str());return out;}
+ std::set<std::string> seen{id};
+ for(auto&it:fp.items){if(it.video_id.size()!=11||it.live||it.length_s>6*3600||!seen.insert(it.video_id).second)continue;
+  if(long_form?it.length_s<20*60:(it.length_s<60||it.length_s>12*60))continue;
+  if(long_form){std::string lt=it.title;for(auto&ch:lt)ch=(char)tolower((unsigned char)ch);   /* other stations, not long video essays */
+   if(lt.find("radio")==std::string::npos&&lt.find(" fm")==std::string::npos)continue;}
+  out.push_back({it.video_id,it.title,artist_name(it.author)});if(out.size()>=25)break;}
+ yt::log::line("related %s: %zu songs",id.c_str(),out.size());return out;
+}
+bool source_like(const std::string &id,std::string &error){
+ std::string token=account_token();if(token.empty()){error=L("Conecta tu cuenta de YouTube para usar Me gusta","Connect your YouTube account to use Like");return false;}
+ yt::InnerTube y;y.set_timeout(8);y.set_access_token(token);return y.like(id,&error);
 }

@@ -1,3 +1,4 @@
+#include <atomic>
 // youtube-tv - InnerTube client: browse, search, player.
 // Copyright (C) 2026 BlackBearReloaded
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -1664,6 +1665,7 @@ struct InnerTube::Impl
     };
 
     std::string access_token;
+    bool first_answer = false;
     std::string visitor_data;
     std::string client_name = kWebClientName;
     std::string client_version = kWebClientVersion;
@@ -1999,6 +2001,11 @@ void InnerTube::set_access_token(std::string token)
     impl_->access_token = std::move(token);
 }
 
+void InnerTube::set_first_answer(bool on)
+{
+    impl_->first_answer = on;
+}
+
 bool InnerTube::signed_in() const
 {
     return !impl_->access_token.empty();
@@ -2094,8 +2101,14 @@ bool InnerTube::player_variants(const std::string &video_id, std::vector<VideoIn
     bool any = false;
     bool agree = true;
 
-    for (const Client &client : kPlayerClients)
+    // vi-ytm: the client that answered last time goes first (first_answer mode)
+    static std::atomic<int> preferred{-1};
+    constexpr int kClients = (int)(sizeof kPlayerClients / sizeof kPlayerClients[0]);
+    const int start = impl_->first_answer && preferred.load() >= 0 ? preferred.load() : 0;
+    for (int step = 0; step < kClients; step++)
     {
+        const int at = (start + step) % kClients;
+        const Client &client = kPlayerClients[at];
         Impl::Attempt attempt = impl_->post_once("player", impl_->player_extra(video_id), client);
 
         int itag = 0;
@@ -2135,7 +2148,15 @@ bool InnerTube::player_variants(const std::string &video_id, std::vector<VideoIn
         chain += reason;
 
         if (answered)
+        {
+            // a "playable" answer with no stream at all (ANDROID_VR itag=0, host test 2026-12-10) is not enough
+            if (impl_->first_answer && !out->back().formats.empty())
+            {
+                preferred.store(at);
+                break;
+            }
             continue;
+        }
 
         if (!any)
         {
@@ -2178,6 +2199,24 @@ bool InnerTube::player(const std::string &video_id, VideoInfo *info)
     }
     *info = std::move(variants.front());
     return true;
+}
+
+bool InnerTube::like(const std::string &video_id, std::string *error)
+{
+    if (impl_->access_token.empty())
+    {
+        if (error != nullptr)
+            *error = "signed out";
+        return false;
+    }
+    const std::string extra = "\"target\":{" + field_string("videoId", video_id) + "}";
+    Impl::Attempt attempt = impl_->post_once("like/like", extra, kTvClient);
+    log::line("like %s: status %ld %s", video_id.c_str(), attempt.status, attempt.error.c_str());
+    if (attempt.transport_ok && attempt.http_ok)
+        return true;
+    if (error != nullptr)
+        *error = attempt.error.empty() ? "http " + std::to_string(attempt.status) : attempt.error;
+    return false;
 }
 
 bool InnerTube::related(const std::string &video_id, FeedPage *page)

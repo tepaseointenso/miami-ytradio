@@ -1709,10 +1709,20 @@ static void rc_pad(void) {
     }
     /* vi-ytm 1.0.4: Square (0x80, the pad's bit order: L2 R2 L1 R1 Triangle Circle Cross Square ... L3 0x200 ... Left
        0x8000) on the open wheel turns shuffle on / off; one toggle per press (was Triangle 0x10: user's choice) */
-    static int64_t sq_lock;
-    if ((h & 0x80) && !(g_pad_last & 0x80) && grip && now >= sq_lock && wheel_seen && now - wheel_seen <= 300) {
-        player_cmd("shuf"); sq_lock = now + 400;
-        lg("Radio: wheel open on Custom: Square: shuffle on / off");
+    /* vi-ytm 1.0.6: a short press (let go within 600 ms) turns shuffle on / off when released; held 800 ms it is Like
+       (the song goes to the account's Liked Music, a notification says so) and nothing else. */
+    static int64_t sq_lock, sq_down; static int sq_armed, sq_liked;
+    if ((h & 0x80) && !(g_pad_last & 0x80)) {
+        sq_armed = grip && now >= sq_lock && wheel_seen && now - wheel_seen <= 300; sq_down = now; sq_liked = 0;
+    } else if ((h & 0x80) && sq_armed && !sq_liked && now - sq_down >= 800) {
+        player_cmd("like"); sq_liked = 1; sq_lock = now + 400;
+        lg("Radio: wheel open on Custom: Square held: like");
+    } else if (!(h & 0x80) && (g_pad_last & 0x80)) {
+        if (sq_armed && !sq_liked && now - sq_down < 600) {
+            player_cmd("shuf"); sq_lock = now + 400;
+            lg("Radio: wheel open on Custom: Square: shuffle on / off");
+        }
+        sq_armed = 0;
     }
     /* vi-ytm 1.0.5: Triangle (0x10) on the radio wheel steps our volume low -> medium -> high, like the game's own volume
        option on the physical radios. Not on a physical radio's view: there the game's Triangle already sets its volume. */

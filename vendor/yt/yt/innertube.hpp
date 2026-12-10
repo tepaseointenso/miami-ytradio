@@ -40,8 +40,13 @@ class InnerTube
     // tries them in order. Returns false only when no client answered at all.
     bool player_variants(const std::string &video_id, std::vector<VideoInfo> *out,
                          std::string *error);
+    // vi-ytm: stop the player_variants walk at the first client that answers, starting with the client that answered
+    // last time (the others were asked on every song and refused: 4 wasted requests a song). Off = every client.
+    void set_first_answer(bool on);
     bool playlist(const std::string &id, FeedPage *page, const std::string &continuation = {});
     bool related(const std::string &video_id, FeedPage *page);
+    // vi-ytm: "like" a video with the signed-in account (TV client, bearer token). False when signed out or refused.
+    bool like(const std::string &video_id, std::string *error);
     // A channel page (browseId "UC..."): header (name, avatar, subscriber
     // line), the channel's tabs and the videos of the tab the response
     // answers with.

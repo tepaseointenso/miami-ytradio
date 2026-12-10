@@ -54,9 +54,14 @@ better sound quality.
 | 🔐 **Your YouTube account** *(optional)* | Sign in with a TV code, with no passwords or cookies. Your playlists, private ones and "Liked music" included, appear on the page. In the future it may also allow better sound quality. |
 | 🔎 **Song search** | Search for a song or an artist and tap it: it plays right away, then the radio carries on with your playlist. |
 | 🔗 **No account needed** | Everything works without signing in: search for songs, or paste a link to a public or unlisted playlist, or to a single song. |
-| 🎮 **Controller shortcuts** | With the radio wheel open on the station (**D-pad left** held), **R2** skips to the next song, **L2** goes back, **□ Square** turns shuffle on or off and **△ Triangle** sets the volume (low, medium, high). The text changes at once. The weapon wheel, the trunk and driving never change the song. |
+| 🎮 **Controller shortcuts** | With the radio wheel open on the station (**D-pad left** held), **R2** skips to the next song, **L2** goes back, **□ Square** turns shuffle on or off (hold it to *Like* the song) and **△ Triangle** sets the volume (low, medium, high). The text changes at once. The weapon wheel, the trunk and driving never change the song. |
 | 📻 **Radios in the game world** | The radios you find around the map play the station too, with the song and the controls. |
 | 🔀 **Shuffle** | Plays the playlist in random order, with no repeats. Turn it on from the page or with **□ Square** on the wheel. **R2** / **L2** follow that order too. |
+| 🎙️ **Stations from other games** | Full radio stations of GTA Vice City, San Andreas, IV and V, with their DJs and ads, one tap away on the page (*Game stations* tab). They come from recordings published on YouTube. |
+| ♾️ **Endless radio** | When the queue ends, the radio carries on with similar songs (or other stations, if a station was playing) instead of starting over. Can be turned off on the page. |
+| ♥ **Like** | Hold **□ Square** on the wheel, or tap the heart on the page, to add the song to your Liked Music (needs your account). |
+| 📋 **Queue and history** | Move songs up or down, remove them, add a search result to play next, and see the last 50 songs played. |
+| 🔔 **Song notifications** *(optional)* | A console notification with each new song. |
 | 📱 **Home screen app** | A *Miami YTRadio* tile opens the console's browser with a QR code, so you can set it up from your phone in seconds. |
 | 🌐 **English and Spanish** | The page, notifications and wheel texts follow the console's language. |
 
@@ -160,7 +165,7 @@ Like a real radio station, the music keeps going when you are not listening: get
 when you tune in again, it is further along the song (or on another one). Pausing the game pauses it too.
 
 Hold **D-pad left** to open the radio wheel. While it is open on the station, **R2** / **L2** change the song and
-**□ Square** turns shuffle on or off. In a vehicle or with headphones, **△ Triangle** switches between low, medium and
+**□ Square** turns shuffle on or off (held for a second, it *Likes* the song). In a vehicle or with headphones, **△ Triangle** switches between low, medium and
 high volume (the radios in the game world have the game's own volume control). Once you let go of D-pad left, these buttons go back to the game: switching
 weapons, opening the trunk or accelerating never change the song. You can press R2 / L2 several times in a row: the wheel shows each song at once, and the music changes half a second after the
 last press. The same works on the radios you find in the game world.

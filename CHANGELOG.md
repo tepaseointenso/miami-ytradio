@@ -5,6 +5,17 @@
 - 📻 **It behaves like a real radio station.** The music keeps playing when you are not listening: get out of the car
   for ten minutes and, when you tune in again, the song has moved on instead of waiting where you left it. Pausing the
   game pauses it too.
+- 🎙️ **Stations from other games.** A new *Game stations* tab on the page plays full radio stations of GTA Vice City,
+  San Andreas, IV and V, with their DJs and ads, from recordings published on YouTube. Long recordings (hours) now play.
+- ♾️ **Endless radio.** When the queue ends, the radio carries on with similar songs (or other stations) instead of
+  starting over. It can be turned off on the page.
+- ♥ **Like.** Hold □ Square on the wheel, or tap the heart on the page, to add the song to your Liked Music.
+- 📋 **Queue and history.** Move songs up or down, remove them, put a search result next, and see the last 50 songs.
+- 🔔 **Song notifications** (optional, on the page): a console notification with each new song.
+- ⏯️ **Picks up where it was.** After a restart the song goes on from the same point, not from the beginning.
+- ⚡ **Songs start faster** and recover better when YouTube refuses a link; age-restricted songs play through your
+  account when you are signed in.
+- ℹ️ **Clear message on unsupported game versions** (#12) instead of the radio silently not appearing.
 - ⏭️ **Songs that can't be played are skipped.** Age-restricted, removed or blocked songs no longer stop the radio:
   it moves on to the next one. Before, if the radio stopped on one of those, it stayed silent even after restarting
   the console, until the settings were deleted (#13).

@@ -55,9 +55,14 @@ también una mejor calidad de sonido.
 | 🔐 **Tu cuenta de YouTube** *(opcional)* | Inicio de sesión con código de TV, sin contraseñas ni cookies. Tus playlists, también las privadas y «Música que me gusta», aparecen en la página. En un futuro quizá permita también una mejor calidad de sonido. |
 | 🔎 **Búsqueda de canciones** | Busca una canción o un artista y tócala: suena al momento y después la radio sigue con tu playlist. |
 | 🔗 **Sin cuenta también** | Todo funciona sin iniciar sesión: busca canciones o pega el enlace de una playlist pública u oculta, o de una canción suelta. |
-| 🎮 **Atajos del mando** | Con la rueda de radio abierta sobre la emisora (**izquierda de la cruceta** pulsada), **R2** pasa a la siguiente, **L2** vuelve a la anterior, **□ Cuadrado** activa o desactiva el aleatorio y **△ Triángulo** ajusta el volumen (bajo, medio, alto). El texto cambia al momento. La rueda de armas, el maletero y conducir nunca cambian la canción. |
+| 🎮 **Atajos del mando** | Con la rueda de radio abierta sobre la emisora (**izquierda de la cruceta** pulsada), **R2** pasa a la siguiente, **L2** vuelve a la anterior, **□ Cuadrado** activa o desactiva el aleatorio (mantenlo para darle *Me gusta*) y **△ Triángulo** ajusta el volumen (bajo, medio, alto). El texto cambia al momento. La rueda de armas, el maletero y conducir nunca cambian la canción. |
 | 📻 **Radios del juego** | Las radios que encuentras por el mapa también ponen la emisora, con el tema y los controles. |
 | 🔀 **Aleatorio** | Reproduce la playlist en orden aleatorio, sin repetir canciones. Actívalo desde la página o con **□ Cuadrado** en la rueda. **R2** / **L2** siguen ese orden también. |
+| 🎙️ **Radios de otros juegos** | Emisoras completas de GTA Vice City, San Andreas, IV y V, con sus locutores y anuncios, a un toque en la página (pestaña *Radios de juegos*). Son grabaciones publicadas en YouTube. |
+| ♾️ **Radio sin fin** | Al acabar la cola, la radio sigue con canciones parecidas (u otras emisoras, si sonaba una emisora) en vez de volver a empezar. Se puede desactivar en la página. |
+| ♥ **Me gusta** | Mantén **□ Cuadrado** en la rueda, o toca el corazón en la página, para añadir la canción a tu «Música que me gusta» (necesita tu cuenta). |
+| 📋 **Cola e historial** | Sube o baja canciones, quítalas, pon un resultado de búsqueda a continuación y mira las últimas 50 canciones que sonaron. |
+| 🔔 **Avisos de canción** *(opcional)* | Una notificación en la consola con cada canción nueva. |
 | 📱 **App en la pantalla de inicio** | El icono *Miami YTRadio* abre el navegador de la consola con un código QR, para configurarla desde el móvil en segundos. |
 | 🌐 **Español e inglés** | La página, las notificaciones y los textos de la rueda siguen el idioma de la consola. |
 
@@ -161,7 +166,7 @@ Como una emisora de verdad, la música sigue sonando aunque no la estés escucha
 volver a sintonizarla, la canción habrá avanzado (o ya será otra). Al pausar el juego también se pausa.
 
 Mantén pulsada la **izquierda de la cruceta** para abrir la rueda de radio. Mientras está abierta sobre la emisora,
-**R2** / **L2** cambian de canción y **□ Cuadrado** activa o desactiva el aleatorio. En un vehículo o con audífonos, **△ Triángulo** cambia entre volumen
+**R2** / **L2** cambian de canción y **□ Cuadrado** activa o desactiva el aleatorio (mantenido un segundo, le da *Me gusta* a la canción). En un vehículo o con audífonos, **△ Triángulo** cambia entre volumen
 bajo, medio y alto (las radios del mapa tienen el control de volumen propio del juego). Al soltar la izquierda, esos
 botones vuelven al juego: cambiar de arma, abrir el maletero o acelerar nunca cambian la canción. Puedes pulsar
 R2 / L2 varias veces seguidas: la rueda muestra cada canción al momento y la música cambia

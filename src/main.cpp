@@ -114,6 +114,16 @@ static void loader(std::string load,std::string hint,unsigned mine){
  if(!ok){error_=error;state_=L("No se pudo cargar la playlist","Could not load the playlist");}
  yt::log::line("playlist %s: %zu songs, name \"%s\"%s",load.c_str(),queue_.size(),name_.c_str(),ok?"":" (failed)");
 }
+/* a song that can't be played (age check, removed video, 403 on every format, broken file) is skipped instead of
+   stopping the radio: the saved position pointed at it, so after a restart the station stayed silent until
+   settings.json was deleted (issue #13). After 8 in a row it stops with the error, so a dead connection doesn't spin. */
+static int fails_;
+static void skip_or_stop(size_t idx,unsigned epoch,const std::string&why,const char*state){
+ std::lock_guard<std::mutex> lock(mutex_);if(generation.load()!=epoch||stopped_)return;
+ error_=why;
+ if(queue_.size()>1&&++fails_<8){index_=step_locked(idx,1);generation++;yt::log::line("song %zu can't be played (%s): skipped",idx,why.c_str());save_locked();}
+ else{fails_=0;state_=state;stopped_=true;}
+}
 static void player(){
  std::future<Song> ahead;std::string ahead_id;std::shared_ptr<std::atomic<unsigned>> ahead_cancel;
  for(;;){unsigned epoch;Track track;size_t idx;std::string load,hint;
@@ -126,16 +136,18 @@ static void player(){
   if(ahead.valid()){if(ahead_id!=track.id)ahead_cancel->store(1);auto cached=ahead.get();if(ahead_id==track.id&&!cached.bytes.empty())song=std::move(cached);}
   if(song.bytes.empty()&&generation.load()==epoch)song=source_song(track,generation,epoch);
   if(generation.load()!=epoch)continue;
-  if(song.bytes.empty()){{std::lock_guard<std::mutex> lock(mutex_);error_=song.error;state_=L("No se pudo reproducir la cancion","Could not play the song");stopped_=true;}continue;}
+  if(song.bytes.empty()){skip_or_stop(idx,epoch,song.error,L("No se pudo reproducir la cancion","Could not play the song"));continue;}
   Track next;{std::lock_guard<std::mutex> lock(mutex_);if(generation.load()!=epoch)continue;title_=song.track.title;state_=L("Reproduciendo","Playing");next=queue_[step_locked(idx,1)];save_locked();}
   ahead_id=next.id;ahead_cancel=std::make_shared<std::atomic<unsigned>>(0);{auto tok=ahead_cancel;ahead=std::async(std::launch::async,[next,tok]{return source_song(next,*tok,0);});}
   radio_track_title(song.track.title.c_str(),song.track.artist.c_str());
   std::string error;bool done=decode_audio(song.bytes,[&](const int16_t*pcm,size_t frames){
    size_t pos=0;while(pos<frames){switch_due();if(generation.load()!=epoch)return false;bool pause,stop;int volume;{std::lock_guard<std::mutex> lock(mutex_);pause=paused_;stop=stopped_;volume=volume_;}if(stop)return false;if(pause){wait_ms(20);continue;}
-    int n=radio_pcm_push(pcm+pos*2,frames-pos);if(n>0){pos+=(size_t)n;radio_volume(volume);if(!switch_at_.load())radio_track_title(song.track.title.c_str(),song.track.artist.c_str());std::lock_guard<std::mutex> lock(mutex_);state_=L("Reproduciendo","Playing");}else{if(n<0){std::lock_guard<std::mutex> lock(mutex_);state_=L("Esperando radio del juego","Waiting for the game's radio");}wait_ms(5);}
+    int n=radio_pcm_push(pcm+pos*2,frames-pos);if(n>0){pos+=(size_t)n;radio_volume(volume);if(!switch_at_.load())radio_track_title(song.track.title.c_str(),song.track.artist.c_str());std::lock_guard<std::mutex> lock(mutex_);fails_=0;state_=L("Reproduciendo","Playing");}else{if(n<0){std::lock_guard<std::mutex> lock(mutex_);state_=L("Esperando radio del juego","Waiting for the game's radio");}wait_ms(5);}
    }return true;
   },error);
-  std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch){if(done){if(switch_at_.load())switch_at_=0;else index_=step_locked(idx,1);}else{error_=error;state_=L("Error de audio","Audio error");stopped_=true;}}
+  bool failed=false;
+  {std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch){if(done){if(switch_at_.load())switch_at_=0;else index_=step_locked(idx,1);}else failed=!stopped_;}}
+  if(failed)skip_or_stop(idx,epoch,error,L("Error de audio","Audio error"));
  }
 }
 static std::string lan_ip();

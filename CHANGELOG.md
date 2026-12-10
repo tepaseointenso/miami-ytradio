@@ -1,5 +1,11 @@
 # Changelog
 
+## Next version (not released yet)
+
+- ⏭️ **Songs that can't be played are skipped.** Age-restricted, removed or blocked songs no longer stop the radio:
+  it moves on to the next one. Before, if the radio stopped on one of those, it stayed silent even after restarting
+  the console, until the settings were deleted (#13).
+
 ## v1.0.5
 
 - 🎮 **Switching weapons no longer changes the song** (#10). L2 / R2 and Square only work on the radio wheel while you

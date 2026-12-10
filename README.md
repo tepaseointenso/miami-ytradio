@@ -156,6 +156,9 @@ Use any of these:
 Get in a vehicle, or put on your character's headphones, and open the radio wheel. **The station is the last one on the wheel.** From the settings page you
 can pause, skip, turn on shuffle, change the volume or pick a song from the queue at any time.
 
+Like a real radio station, the music keeps going when you are not listening: get out of the car for a while and,
+when you tune in again, it is further along the song (or on another one). Pausing the game pauses it too.
+
 Hold **D-pad left** to open the radio wheel. While it is open on the station, **R2** / **L2** change the song and
 **□ Square** turns shuffle on or off. In a vehicle or with headphones, **△ Triangle** switches between low, medium and
 high volume (the radios in the game world have the game's own volume control). Once you let go of D-pad left, these buttons go back to the game: switching

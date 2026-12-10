@@ -1,7 +1,10 @@
 # Changelog
 
-## Next version (not released yet)
+## v1.0.6
 
+- 📻 **It behaves like a real radio station.** The music keeps playing when you are not listening: get out of the car
+  for ten minutes and, when you tune in again, the song has moved on instead of waiting where you left it. Pausing the
+  game pauses it too.
 - ⏭️ **Songs that can't be played are skipped.** Age-restricted, removed or blocked songs no longer stop the radio:
   it moves on to the next one. Before, if the radio stopped on one of those, it stayed silent even after restarting
   the console, until the settings were deleted (#13).

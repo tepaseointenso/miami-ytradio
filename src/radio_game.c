@@ -37,6 +37,23 @@ static void ring_guard(void){
  game_wr(s.ring+RING_END,pat,GUARD_N);
 }
 static int ring_fail_logged;
+/* Live radio (vi-ytm 1.0.6): the game only runs the station's wave player while someone hears it (a car or headphones
+   tuned to it), so the ring stayed full and the song waited, paused, for the next time you got in a car. Now, when the
+   ring is full and the game hasn't read from it for a second, the music goes on without anyone listening: the decoded
+   audio is dropped at real-time speed (48 frames a ms), and what was queued is dropped too (flush), so tuning back in
+   lands in the middle of the song like on a real radio. The game's pause menu stops it (as the game's own radios). */
+static uint32_t idle_r;static int64_t idle_seen,idle_t;static int idle_on,idle_logged;static size_t idle_credit;
+static size_t radio_idle_take(const struct stream_ring *s,size_t frames){
+ int64_t t=now_ms();
+ if(s->r!=idle_r||!idle_seen){idle_r=s->r;idle_seen=t;idle_on=0;return 0;}
+ if(t-idle_seen<1000)return 0;
+ if(!idle_on){idle_on=1;idle_t=t;idle_credit=0;uint32_t req=s->flushreq+1;game_wr(g_base+RI_ST+0x40,&req,4);
+  if(idle_logged<20){idle_logged++;lg("Radio: nobody listening: the song goes on without the game (live radio)");}return 0;}
+ uint8_t tf[2]={0};int paused=!rc_rd(g_base+RVA_TIMEFLAGS,tf,2)&&tf[1];
+ if(!paused){idle_credit+=(size_t)(t-idle_t)*48;if(idle_credit>48000)idle_credit=48000;}
+ idle_t=t;
+ size_t take=idle_credit<frames?idle_credit:frames;idle_credit-=take;return take;
+}
 static int64_t title_t;static size_t title_frames;static char title_last[192];   /* when the song title last changed; frames pushed since */
 int radio_pcm_push(const int16_t *pcm,size_t frames){
  pthread_mutex_lock(&radio_mutex);struct stream_ring s;int n=-1;
@@ -44,12 +61,12 @@ int radio_pcm_push(const int16_t *pcm,size_t frames){
  if(ring_read(&s)){
   uint32_t q=s.w-s.r;
   if(q>65536){uint32_t w=s.r;if(!phys_rw(g_base+RI_ST+0x10,&w,4,1)){lg("radio ring: w %u r %u out of step: restarted at the read position",s.w,s.r);s.w=w;q=0;}}
-  if(q<14400){size_t take=14400-q;if(take>frames)take=frames;uint32_t at=s.w&65535,first=65536-at;if(first>take)first=(uint32_t)take;
+  if(q<14400){if(idle_on){idle_on=0;if(idle_logged<20){idle_logged++;lg("Radio: listened to again: back to the ring");}}idle_seen=0;size_t take=14400-q;if(take>frames)take=frames;uint32_t at=s.w&65535,first=65536-at;if(first>take)first=(uint32_t)take;
    if(!ring_write(s.ring+0xc00+(uint64_t)at*4,pcm,(size_t)first*4)&&
      (first==take||!ring_write(s.ring+0xc00,pcm+first*2,(take-first)*4))){
       uint32_t w=s.w+(uint32_t)take;if(!phys_rw(g_base+RI_ST+0x10,&w,4,1)){n=(int)take;title_frames+=take;}
    }else if(ring_fail_logged++<5)lg("radio ring: PCM write failed at ring %llx frame %u (%zu frames)",(unsigned long long)s.ring,at,take);
-  }else n=0;
+  }else{n=(int)radio_idle_take(&s,frames);title_frames+=(size_t)n;}
  }
  pthread_mutex_unlock(&radio_mutex);return n;
 }

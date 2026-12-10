@@ -157,6 +157,9 @@ Tienes tres formas:
 Sube a un vehículo, o ponle los audífonos a tu personaje, y abre la rueda de radio. **La emisora es la última de la rueda.** Desde la página puedes pausar,
 cambiar de canción, activar el aleatorio, ajustar el volumen o elegir un tema de la cola cuando quieras.
 
+Como una emisora de verdad, la música sigue sonando aunque no la estés escuchando: bájate del auto un rato y, al
+volver a sintonizarla, la canción habrá avanzado (o ya será otra). Al pausar el juego también se pausa.
+
 Mantén pulsada la **izquierda de la cruceta** para abrir la rueda de radio. Mientras está abierta sobre la emisora,
 **R2** / **L2** cambian de canción y **□ Cuadrado** activa o desactiva el aleatorio. En un vehículo o con audífonos, **△ Triángulo** cambia entre volumen
 bajo, medio y alto (las radios del mapa tienen el control de volumen propio del juego). Al soltar la izquierda, esos

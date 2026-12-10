@@ -13,7 +13,7 @@
 
 **English** · [Español](README.es.md)
 
-<img src="docs/images/wheel-en.jpg" width="90%" alt="The station on the radio wheel: playlist, song, artist, shuffle and L2 / R2">
+<img src="docs/images/wheel-en.jpg" width="90%" alt="The station on the radio wheel: a Metallica album with its cover, song, artist, shuffle and L2 / R2">
 
 </div>
 
@@ -189,7 +189,7 @@ cover, its name and the episode.
 On the web page, the **song's timeline** shows where it is; drag it to skip ahead or go back. On a GTA station it covers
 the song playing inside the station.
 
-<div align="center"><img src="docs/images/web-en.jpg" width="66%" alt="Settings page">&nbsp;<img src="docs/images/web-phone-en.jpg" width="23%" alt="Settings page on a phone"></div>
+<div align="center"><img src="docs/images/web-en.jpg" width="66%" alt="Settings page: San Juan Sounds playing, GTA stations and the queue">&nbsp;<img src="docs/images/web-phone-en.jpg" width="23%" alt="Settings page on a phone"></div>
 
 ### Privacy
 

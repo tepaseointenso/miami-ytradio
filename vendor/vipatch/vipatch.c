@@ -2320,7 +2320,11 @@ static void lv_tick(void) {
     uint64_t st[64]; uint32_t wheel = 0; lv_ev last;
     if (g_lv.stage == 0) {
         if (!g_lv_req) return;
-        if (now - g_lv_req_t > 8000 || (!open && now - g_lv_req_t > 600)) {   /* not shown now: built fresh on the next view */
+        /* vi-ytm 1.0.6 (console 2026-12-10): a new name with the wheel closed (a playlist loaded from the page) was dropped
+           here as "built fresh on the next view", but the next view kept the old station name until it was closed and
+           opened again. It now waits, and hops as soon as the wheel opens on Custom. */
+        if (!open) { static int64_t told; if (now - told > 60000) { told = now; lg("Radio live label: new name with the wheel closed: hop on the next view"); } g_lv_req_t = now; return; }
+        if (now - g_lv_req_t > 8000) {
             lg("Radio live label: request dropped after %lld ms (wheel on Custom %d, input idle %d, queue %d count %u, queue quiet %lld ms)",
                (long long)(now - g_lv_req_t), open, idle, e != 0, e ? q.count : 0, (long long)(now - g_lv.q_t));   /* vi-ytm diagnostics */
             g_lv_req = 0; return;

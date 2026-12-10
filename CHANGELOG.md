@@ -1,12 +1,5 @@
 # Changelog
 
-## v2.0.1
-
-- 🌐 **The radio speaks the game's language.** The wheel texts (Shuffle, Previous / Next, Volume), the page and the
-  notifications now follow the language set in the game instead of the console's: a console in English with the game
-  in Spanish shows *Aleatorio* and *Siguiente*. Until you first open the radio wheel in a session the console's
-  language is used.
-
 ## v2.0
 
 ### 🎧 Podcasts
@@ -18,6 +11,13 @@
   play in order; with it on, R2 picks a random one.
 - 📋 **The queue lists the episodes** ("20 episodes" instead of "20 songs"), and the radio remembers the episode you
   were on after restarting the game.
+
+### 🌐 Language
+
+- **The radio speaks the game's language.** The wheel texts (Shuffle, Previous / Next, Volume), the page and the
+  notifications follow the language set in the game instead of the console's: a console in English with the game in
+  Spanish shows *Aleatorio* and *Siguiente*. Until you first open the radio wheel in a session the console's language
+  is used.
 
 ### 🛠️ Fixes
 

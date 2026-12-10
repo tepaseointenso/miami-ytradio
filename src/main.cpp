@@ -61,6 +61,7 @@ static double length_s_;      /* vi-ytm 1.0.6: length of the song playing (s, 0 
 static std::vector<AccountPlaylist> pls_;static std::atomic<bool> pls_busy_{false};static int pl_pick_=-1;
 /* a playlist chosen with R2 / L2 held that YouTube won't open (console 2026-12-10: "Flow Pesado", a personal mix, "this
    playlist type is unviewable"): the radio goes on to the next one in the same direction (pl_from_: where to step from) */
+static bool loading_;   /* a playlist load until its first page: the old queue is not started meanwhile (its title overwrote "Loading…") */
 static std::string pl_try_url_;static int pl_try_idx_=-1,pl_dir_=1,pl_from_=-1,pl_skips_=0;
 static void playlists_refresh(){if(pls_busy_.exchange(true))return;std::thread([]{std::string e;auto l=account_playlists(e);{std::lock_guard<std::mutex> lock(mutex_);if(!l.empty())pls_=l;}pls_busy_=false;yt::log::line("wheel: %zu playlists of the account%s%s",l.size(),e.empty()?"":": ",e.c_str());}).detach();}
 static const StationList *station_of(const std::string &id){for(const auto &st:STATIONS)if(id==st.id)return &st;return nullptr;}
@@ -140,7 +141,9 @@ static void station_step(int dir){
   i=(i+(dir>0?1:n-1))%n;st_pick_=i;pl_pick_=-1;st_song_=-1;switch_at_=steady_ms()+800;pt=STATIONS[i].name;pa=STATIONS[i].game;}}
  if(refresh){playlists_refresh();yt::log::line("wheel: no playlists of the account yet (signed in?)");return;}
  if(pt.empty())return;
- radio_track_preview(pt.c_str(),pa.c_str());yt::log::line("wheel: %s %s",pl_pick_>=0?"playlist":"station",pt.c_str());
+ /* the chosen name on top at once and "Loading…" on the song line until its first song (console 2026-12-10: the name on
+    the song line under the old station's name looked odd until the new one played) */
+ radio_station_name(pt.c_str());radio_track_preview(L("Cargando…","Loading…"),pa.c_str());yt::log::line("wheel: %s %s",pl_pick_>=0?"playlist":"station",pt.c_str());
 }
 /* the pending R2 / L2 choice starts playing (from the player thread) */
 static void switch_due(){long long at=switch_at_.load();if(!at||steady_ms()<at)return;bool go=false;{std::lock_guard<std::mutex> lock(mutex_);if(switch_at_.load()==at){switch_at_=0;paused_=false;stopped_=false;
@@ -152,7 +155,7 @@ static void switch_due(){long long at=switch_at_.load();if(!at||steady_ms()<at)r
 static void action(const std::string&a,int value){
  bool flush=false;int volume=-1;
  {std::lock_guard<std::mutex> lock(mutex_);
- if(a=="next"||a=="prev"||a=="play"||a=="stop"){switch_at_=0;st_pick_=-1;pl_pick_=-1;st_song_=-1;}   /* they choose / stop on their own */
+ if(a=="next"||a=="prev"||a=="play"||a=="stop"){if(st_pick_>=0||pl_pick_>=0)radio_station_name(name_.c_str());switch_at_=0;st_pick_=-1;pl_pick_=-1;st_song_=-1;}   /* they choose / stop on their own */
  if(a=="volume"||a=="vstep"){volume_=a=="vstep"?(volume_<55?70:volume_<85?100:40):std::max(0,std::min(200,value));volume=volume_;save_locked();radio_volume_shown(volume_);}   /* vstep: Triangle on the wheel, low 40 -> medium 70 -> high 100 */
  else if(a=="seek"){   /* the page's timeline: seconds into the song (into the station's song for a GTA station) */
   if(index_>=queue_.size()||value<0)return;const StationList *st=station_of(queue_[index_].id);unsigned base=0;
@@ -218,18 +221,20 @@ static void loader(std::string load,std::string hint,unsigned mine){
   queue_=tracks;if(first){index_=shuffle_&&!restoring?std::uniform_int_distribution<size_t>(0,tracks.size()-1)(rng_):0;order_.clear();}
   if(restoring)for(size_t i=0;i<queue_.size();i++)if(queue_[i].id==saved_track_){restoring=false;saved_track_.clear();if(index_!=i){index_=i;restoring_moved=true;if(!first)generation++;}break;}
   if(shuffle_){if(first||restoring_moved)reshuffle_locked();else sync_order_locked();}restoring_moved=false;
-  if(first){first=false;const StationList *st=station_of(source_id(load,"v"));   /* a GTA station keeps its own name; after a restart the saved name */
+  if(first){first=false;loading_=false;{bool keep=false;for(auto&t:tracks)if(t.id==resume_id_)keep=true;if(!keep){resume_id_.clear();resume_frames_=0;}}   /* the old song's spot, kept for a failed load */
+const StationList *st=station_of(source_id(load,"v"));   /* a GTA station keeps its own name; after a restart the saved name */
    name_=!name.empty()?name:!hint.empty()?hint:st?std::string(st->name):(load==url_?name_:std::string());url_=load;radio_station_name(name_.c_str());stopped_=false;paused_=false;error_.clear();generation++;}
   save_locked();return true;});
  int retry=0;
  {std::lock_guard<std::mutex> lock(mutex_);if(load_gen.load()!=mine)return;
  if(restoring)saved_track_.clear();
+ loading_=false;
  if(!ok){error_=error;state_=L("No se pudo cargar la playlist","Could not load the playlist");}
  yt::log::line("playlist %s: %zu songs, name \"%s\"%s",load.c_str(),queue_.size(),name_.c_str(),ok?"":" (failed)");
  if(load==pl_try_url_){pl_try_url_.clear();
   if(ok)pl_skips_=0;
   else if(++pl_skips_<(int)pls_.size()&&pl_skips_<10){pl_from_=pl_try_idx_;retry=pl_dir_;yt::log::line("wheel: that playlist can't be opened: the next one");}
-  else{pl_skips_=0;radio_track_title(title_.c_str(),index_<queue_.size()?queue_[index_].artist.c_str():"");}}}   /* none opened: the wheel shows the song playing again */
+  else{pl_skips_=0;radio_station_name(name_.c_str());radio_track_title(title_.c_str(),index_<queue_.size()?queue_[index_].artist.c_str():"");}}}   /* none opened: the wheel shows the song playing again */
  if(retry)station_step(retry);
 }
 /* a song that can't be played (age check, removed video, 403 on every format, broken file) is skipped instead of
@@ -246,8 +251,10 @@ static void player(){
  std::future<Song> ahead;std::string ahead_id;Song last_song;std::shared_ptr<std::atomic<unsigned>> ahead_cancel;
  for(;;){unsigned epoch;Track track;size_t idx;std::string load,hint;
   {std::lock_guard<std::mutex> lock(mutex_);epoch=generation.load();load=pending_;pending_.clear();hint=pending_name_;pending_name_.clear();if(!load.empty())state_=L("Cargando playlist","Loading playlist");}
-  if(!load.empty()){std::thread(loader,load,hint,++load_gen).detach();continue;}
-  {std::lock_guard<std::mutex> lock(mutex_);if(stopped_||paused_||queue_.empty()){track={};}else{idx=index_;track=queue_[idx];state_=L("Preparando audio","Preparing audio");error_.clear();}}
+  if(!load.empty()){{std::lock_guard<std::mutex> lock(mutex_);loading_=true;
+    if(resume_id_.empty()&&index_<queue_.size()){resume_id_=queue_[index_].id;resume_frames_=play_frames_.load();}}   /* a failed load goes on where it was */
+   std::thread(loader,load,hint,++load_gen).detach();continue;}
+  {std::lock_guard<std::mutex> lock(mutex_);if(stopped_||paused_||queue_.empty()||loading_){track={};}else{idx=index_;track=queue_[idx];state_=L("Preparando audio","Preparing audio");error_.clear();}}
   if(track.id.empty()){switch_due();wait_ms(100);continue;}
   if(track.title!=track.id){radio_track_title(track.title.c_str(),track.artist.c_str());std::lock_guard<std::mutex> lock(mutex_);title_=track.title;}
   Song song;

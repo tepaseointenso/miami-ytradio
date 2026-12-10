@@ -57,7 +57,7 @@ better sound quality.
 | 🎮 **Controller shortcuts** | With the radio wheel open on the station (**D-pad left** held), **R2** skips to the next song, **L2** goes back, **□ Square** turns shuffle on or off (hold it to *Like* the song) and **△ Triangle** sets the volume (low, medium, high). The text changes at once. The weapon wheel, the trunk and driving never change the song. |
 | 📻 **Radios in the game world** | The radios you find around the map play the station too, with the song and the controls. |
 | 🔀 **Shuffle** | Plays the playlist in random order, with no repeats. Turn it on from the page or with **□ Square** on the wheel. **R2** / **L2** follow that order too. |
-| 🎙️ **Stations from other games** | Full radio stations of GTA Vice City, San Andreas, IV and V, with their DJs and ads, one tap away on the page (*Game stations* tab). They come from recordings published on YouTube. |
+| 🎙️ **Stations from other games** | Full radio stations of GTA Vice City, San Andreas, IV and V, with their DJs and ads, one tap away on the page (*GTA Radios* tab). They come from recordings published on YouTube. |
 | ♾️ **Endless radio** | When the queue ends, the radio carries on with similar songs (or other stations, if a station was playing) instead of starting over. Can be turned off on the page. |
 | ♥ **Like** | Hold **□ Square** on the wheel, or tap the heart on the page, to add the song to your Liked Music (needs your account). |
 | 📋 **Queue and history** | Move songs up or down, remove them, add a search result to play next, and see the last 50 songs played. |

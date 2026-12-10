@@ -58,7 +58,7 @@ también una mejor calidad de sonido.
 | 🎮 **Atajos del mando** | Con la rueda de radio abierta sobre la emisora (**izquierda de la cruceta** pulsada), **R2** pasa a la siguiente, **L2** vuelve a la anterior, **□ Cuadrado** activa o desactiva el aleatorio (mantenlo para darle *Me gusta*) y **△ Triángulo** ajusta el volumen (bajo, medio, alto). El texto cambia al momento. La rueda de armas, el maletero y conducir nunca cambian la canción. |
 | 📻 **Radios del juego** | Las radios que encuentras por el mapa también ponen la emisora, con el tema y los controles. |
 | 🔀 **Aleatorio** | Reproduce la playlist en orden aleatorio, sin repetir canciones. Actívalo desde la página o con **□ Cuadrado** en la rueda. **R2** / **L2** siguen ese orden también. |
-| 🎙️ **Radios de otros juegos** | Emisoras completas de GTA Vice City, San Andreas, IV y V, con sus locutores y anuncios, a un toque en la página (pestaña *Radios de juegos*). Son grabaciones publicadas en YouTube. |
+| 🎙️ **Radios de otros juegos** | Emisoras completas de GTA Vice City, San Andreas, IV y V, con sus locutores y anuncios, a un toque en la página (pestaña *GTA Radios*). Son grabaciones publicadas en YouTube. |
 | ♾️ **Radio sin fin** | Al acabar la cola, la radio sigue con canciones parecidas (u otras emisoras, si sonaba una emisora) en vez de volver a empezar. Se puede desactivar en la página. |
 | ♥ **Me gusta** | Mantén **□ Cuadrado** en la rueda, o toca el corazón en la página, para añadir la canción a tu «Música que me gusta» (necesita tu cuenta). |
 | 📋 **Cola e historial** | Sube o baja canciones, quítalas, pon un resultado de búsqueda a continuación y mira las últimas 50 canciones que sonaron. |

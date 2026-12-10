@@ -99,7 +99,7 @@ details summary:after{content:'▾';color:var(--mute);margin-left:auto}details[o
 .qmsg{display:flex;align-items:center;gap:9px;color:var(--mute);font-size:14px;margin:12px 2px 0}.qmsg:empty{display:none}
 .spin{width:15px;height:15px;border:2px solid rgba(255,255,255,.25);border-top-color:var(--sun);border-radius:50%;animation:spin .8s linear infinite;flex:none}@keyframes spin{to{transform:rotate(360deg)}}
 .qpanel .q{margin-top:10px;position:relative;transition:opacity .2s}.qpanel.loading .q{opacity:.4;pointer-events:none}
-.qpanel .q .t{flex:1}.q li.nomatch{display:none!important}.q li.nxt{background:rgba(255,255,255,.05)}
+.qpanel .q .t{flex:1}.q li.nomatch{display:none!important}.q li.qsep{display:block;cursor:default;background:none!important;padding:14px 8px 6px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--sun)}.q li.nxt{background:rgba(255,255,255,.05)}
 .q li .tag{flex:none;align-self:flex-start;width:fit-content;margin-bottom:3px;font-size:9px;line-height:1.3;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:99px;background:linear-gradient(135deg,var(--pink),var(--sun));color:#3B146B}.q li .t .tag{display:block}.q li.nxt .tag{background:rgba(255,255,255,.14);color:var(--text)}
 .qmore{width:100%;margin-top:10px}
 @media(min-width:980px){.wrap{max-width:1260px}.layout{grid-template-columns:minmax(0,1fr) 380px;grid-template-areas:"now side" "choose side" "hist side" "how side";align-items:start}
@@ -155,14 +155,14 @@ details summary:after{content:'▾';color:var(--mute);margin-left:auto}details[o
 </div></div><div class="toast" id="toast"></div>
 <script>
 const T={es:{shuffleOn:'Aleatorio activado',shuffleOff:'Aleatorio desactivado',shuffle:'Aleatorio',tagline:'YouTube Music en la radio de Miami Simulator',nowPlaying:'Sonando ahora',nothing:'Nada sonando',pick:'Elige una playlist abajo',connected:'Radio conectada',waiting:'Esperando Miami Simulator',offline:'Sin conexión con la PS5',
-featTop:'Destacadas',featTitle:'Emisoras de GTA',featTag:'EN VIVO',featSub:'Radios completas de Vice City, San Andreas, IV y V, con sus DJ y anuncios. Toca una para sintonizarla.',seeAll:'Ver todas',choose:'¿Qué quieres escuchar?',chooseSub:'Elige una playlist: su nombre será el de la emisora en la rueda.',tabMine:'Mis playlists',tabLink:'Pegar enlace',tabFind:'Buscar',findSub:'Busca una canción o un artista y tócala: suena ahora y luego la radio sigue con tu playlist.',find:'Buscar',findPh:'Canción o artista…',searching:'Buscando…',noResults:'Sin resultados',nowOn:'Sonando ahora en la radio',
+laterQ:'Después en la cola',featTop:'Destacadas',featTitle:'Emisoras de GTA',featTag:'EN VIVO',featSub:'Radios completas de Vice City, San Andreas, IV y V, con sus DJ y anuncios. Toca una para sintonizarla.',seeAll:'Ver todas',choose:'¿Qué quieres escuchar?',chooseSub:'Elige una playlist: su nombre será el de la emisora en la rueda.',tabMine:'Mis playlists',tabLink:'Pegar enlace',tabFind:'Buscar',findSub:'Busca una canción o un artista y tócala: suena ahora y luego la radio sigue con tu playlist.',find:'Buscar',findPh:'Canción o artista…',searching:'Buscando…',noResults:'Sin resultados',nowOn:'Sonando ahora en la radio',
 signInWhy:'Conecta tu cuenta de YouTube para ver tus playlists, también las privadas y «Música que me gusta».',signIn:'Conectar con YouTube',
 step1:'En el móvil o el ordenador abre',step2:'Escribe este código:',step3:'Elige tu cuenta y acepta. Esta página se actualiza sola.',copy:'Copiar',copied:'Copiado',cancel:'Cancelar',
 refresh:'Actualizar',signOut:'Cerrar sesión',confirmOut:'¿Cerrar la sesión de YouTube en la consola?',loadingPl:'Cargando tus playlists…',noPl:'No se pudieron leer tus playlists',emptyPl:'No hay playlists en tu cuenta',playing:'Sonando',
 linkSub:'Pega el enlace de una playlist o canción de YouTube o YouTube Music (pública u oculta).',play:'Reproducir',queue:'Cola',songs:'canciones',
 howTitle:'Cómo escucharla',how1t:'1 · En un vehículo o con audífonos',how1:'Abre la rueda de radio: la emisora es la última, con el icono de YT Music.',how2t:'2 · Cambia de canción',how2:'Con la rueda abierta, L2 / R2, o desde esta página.',how3t:'3 · Todo desde aquí',how3:'La PS5 descarga y reproduce el audio; esta página solo la controla.',like:'Me gusta (se añade a «Música que me gusta»)',liked:'Enviado a Me gusta',endless:'Radio sin fin',notify:'Avisos de canción',endlessOn:'Al acabar la cola, la radio sigue con canciones parecidas',endlessOff:'Al acabar la cola, vuelve a empezar',notifyOn:'Aviso en la consola con cada canción',notifyOff:'Sin avisos de canción',tabGames:'GTA Radios',gamesSub:'Emisoras completas de otros juegos, con sus locutores y anuncios, tal como están en YouTube. Tócala y suena en la radio.',history:'Historial',openYt:'Ver en YouTube',onAir:'EN EL AIRE',playNext:'A continuación',queued:'Sonará a continuación',up:'Subir',down:'Bajar',remove:'Quitar',jumpCur:'Ir a la actual',filterPh:'Buscar en la cola…',showAll:'Ver toda la cola',showLess:'Ver menos',upNext:'Siguiente:',nowTag:'Sonando',nextTag:'Siguiente',emptyQ:'La cola está vacía: elige una playlist o una emisora.',loadingQ:'Cargando la playlist…',loadingName:'Cargando',noMatch:'Ninguna canción coincide'},
 en:{shuffleOn:'Shuffle on',shuffleOff:'Shuffle off',shuffle:'Shuffle',tagline:'YouTube Music on the Miami Simulator radio',nowPlaying:'Now playing',nothing:'Nothing playing',pick:'Pick a playlist below',connected:'Radio connected',waiting:'Waiting for Miami Simulator',offline:'No connection to the PS5',
-featTop:'Top picks',featTitle:'GTA stations',featTag:'LIVE',featSub:'Full radio stations of Vice City, San Andreas, IV and V, with their DJs and ads. Tap one to tune in.',seeAll:'See all',choose:'What do you want to hear?',chooseSub:'Pick a playlist: its name becomes the station name on the wheel.',tabMine:'My playlists',tabLink:'Paste a link',tabFind:'Search',findSub:'Search for a song or an artist and tap it: it plays now, then the radio goes on with your playlist.',find:'Search',findPh:'Song or artist…',searching:'Searching…',noResults:'No results',nowOn:'Now playing on the radio',
+laterQ:'Later in the queue',featTop:'Top picks',featTitle:'GTA stations',featTag:'LIVE',featSub:'Full radio stations of Vice City, San Andreas, IV and V, with their DJs and ads. Tap one to tune in.',seeAll:'See all',choose:'What do you want to hear?',chooseSub:'Pick a playlist: its name becomes the station name on the wheel.',tabMine:'My playlists',tabLink:'Paste a link',tabFind:'Search',findSub:'Search for a song or an artist and tap it: it plays now, then the radio goes on with your playlist.',find:'Search',findPh:'Song or artist…',searching:'Searching…',noResults:'No results',nowOn:'Now playing on the radio',
 signInWhy:'Connect your YouTube account to see your playlists, private ones and “Liked music” too.',signIn:'Connect with YouTube',
 step1:'On your phone or computer open',step2:'Enter this code:',step3:'Pick your account and allow. This page updates by itself.',copy:'Copy',copied:'Copied',cancel:'Cancel',
 refresh:'Refresh',signOut:'Sign out',confirmOut:'Sign out of YouTube on the console?',loadingPl:'Loading your playlists…',noPl:'Could not read your playlists',emptyPl:'No playlists in your account',playing:'Playing',
@@ -266,16 +266,29 @@ async function update(){try{let s=await(await fetch('/api/status',{cache:'no-sto
  if(flow){$('code').textContent=a.code;$('codeurl').textContent=a.url.replace(/^https?:\/\//,'');$('codeurl').href=a.url;}
  if(a.signed_in&&!loaded){loaded=true;playlists();}if(!a.signed_in)loaded=false;
  let vol=$('volume');if(document.activeElement!==vol){vol.value=s.volume;$('volumeText').textContent=s.volume+'%';}
- $('qCount').textContent=s.queue.length?s.queue.length+' '+t('songs'):'';$('qSrc').textContent=s.queue.length?(s.name||''):'';
+ $('qSrc').textContent=s.queue.length?(s.name||''):'';
  if(s.url!==lastUrl){lastUrl=s.url;pendingLoad=0;}if(pendingLoad&&Date.now()-pendingLoad>20000)pendingLoad=0;
  qS.loading=!!pendingLoad||/^(Cargando playlist|Loading playlist)/.test(s.state||'');qS.empty=!s.queue.length;
  let nx=s.live_next||(s.next>=0?s.queue[s.next]:null);$('upNext').classList.toggle('hidden',!nx||!has||(!s.live_next&&s.next===s.index));if(nx)$('upNextT').textContent=nx.title+(nx.artist?' · '+nx.artist:'');
- let key=JSON.stringify([s.queue.map(q=>q.id+q.title),s.index,s.next,LANG]);if(key!==queueKey){queueKey=key;let list=$('list');list.replaceChildren();
-  s.queue.forEach((q,i)=>{let li=songRow(q);li.dataset.s=(q.title+' '+(q.artist||'')).toLowerCase();let nm=document.createElement('span');nm.className='num';nm.textContent=i+1;li.prepend(nm);
-   let cls=[];if(i===s.index)cls.push('cur');else if(i===s.next)cls.push('nxt');if(i!==s.index&&i!==s.next&&(s.shuffle||!(i>s.index&&i<=s.index+5)))cls.push('far');li.className=cls.join(' ');
-   if(i===s.index||i===s.next){let g=document.createElement('span');g.className='tag';g.textContent=t(i===s.index?'nowTag':'nextTag');(li.querySelector('.t')||li).prepend(g);}
-   let a=document.createElement('div');a.className='acts';a.append(act('up','↑','up',i),act('down','↓','down',i));if(i!==s.index)a.append(act('remove','✕','remove',i));li.append(a);li.onclick=()=>post('/api/action',{action:'play',value:i}).catch(fail);list.appendChild(li);});
-  qMoreTxt();if(s.index!==lastIdx){lastIdx=s.index;requestAnimationFrame(qJump);}}
+ let stq=Array.isArray(s.st_songs)&&s.st_songs.length&&s.queue[s.index]?s.st_songs:null,sc=stq?s.st_cur:-1;
+ $('qCount').textContent=stq?stq.length+' '+t('songs'):s.queue.length?s.queue.length+' '+t('songs'):'';
+ let key=JSON.stringify([s.queue.map(q=>q.id+q.title),s.index,s.next,LANG,stq?stq.length:0,sc]);if(key!==queueKey){queueKey=key;let list=$('list');list.replaceChildren();
+  let tag=(li,k)=>{let g=document.createElement('span');g.className='tag';g.textContent=t(k);(li.querySelector('.t')||li).prepend(g);};
+  let queueRow=(q,i,isNext)=>{let li=songRow(q);li.dataset.s=(q.title+' '+(q.artist||'')).toLowerCase();let nm=document.createElement('span');nm.className='num';nm.textContent=i+1;li.prepend(nm);
+   let cls=[];if(i===s.index)cls.push('cur');else if(isNext)cls.push('nxt');if(i!==s.index&&!isNext&&(stq||s.shuffle||!(i>s.index&&i<=s.index+5)))cls.push('far');li.className=cls.join(' ');
+   if(i===s.index||isNext)tag(li,i===s.index?'nowTag':'nextTag');
+   let a=document.createElement('div');a.className='acts';a.append(act('up','↑','up',i),act('down','↓','down',i));if(i!==s.index)a.append(act('remove','✕','remove',i));li.append(a);li.onclick=()=>post('/api/action',{action:'play',value:i}).catch(fail);return li;};
+  if(stq){   /* a GTA station plays: its songs, then what the queue plays after it */
+   let sid=s.queue[s.index].id;
+   stq.forEach((q,k)=>{let li=songRow({id:sid,title:q.title,artist:q.artist});li.dataset.s=(q.title+' '+(q.artist||'')).toLowerCase();let nm=document.createElement('span');nm.className='num';nm.textContent=k+1;li.prepend(nm);
+    let cls=[];if(k===sc)cls.push('cur');else if(k===sc+1)cls.push('nxt');if(k!==sc&&k!==sc+1&&!(k>sc&&k<=sc+5))cls.push('far');li.className=cls.join(' ');
+    if(k===sc||k===sc+1)tag(li,k===sc?'nowTag':'nextTag');
+    li.onclick=()=>post('/api/action',{action:'stsong',value:k}).catch(fail);list.appendChild(li);});
+   let n=s.queue.length,rest=[];for(let d=1;d<n;d++)rest.push((s.index+d)%n);if(s.shuffle&&s.next>=0)rest=[s.next].concat(rest.filter(i=>i!==s.next));
+   if(rest.length){let h=document.createElement('li');h.className='qsep far';h.dataset.s='';h.textContent=t('laterQ');list.appendChild(h);
+    rest.forEach(i=>list.appendChild(queueRow(s.queue[i],i,sc+1>=stq.length&&i===s.next)));}
+  }else s.queue.forEach((q,i)=>list.appendChild(queueRow(q,i,i===s.next)));
+  qMoreTxt();let li2=s.index*10000+sc;if(li2!==lastIdx){lastIdx=li2;requestAnimationFrame(qJump);}}
  qMsg();
 }catch(e){document.body.classList.add('ready');$('pill').classList.remove('on');$('gameTxt').textContent=t('offline');}setTimeout(update,1500);}
 applyLang();stations();update();setTimeout(()=>document.body.classList.add('ready'),1200);

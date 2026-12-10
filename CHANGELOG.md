@@ -19,7 +19,8 @@
   playlist per hold; while you choose, the wheel shows its name at once and "Loading…" until it plays. Playlists
   YouTube won't open (its personal mixes) are skipped.
 - ⏭️ **Next / previous on the page work like the wheel on a GTA station:** they move between the songs inside the
-  station instead of jumping to another station, and "Up next" shows the station's next song.
+  station instead of jumping to another station, and "Up next" shows the station's next song. The queue lists the
+  station's songs (tap one to jump to it), with the stations coming after it below.
 - 🏷️ **The station name stays up to date**, also after loading a playlist from the page.
 - ♥ **Like.** Hold □ Square on the wheel, or tap the heart on the page, to add the song to your Liked Music.
 

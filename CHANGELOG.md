@@ -6,7 +6,8 @@
   for ten minutes and, when you tune in again, the song has moved on instead of waiting where you left it. Pausing the
   game pauses it too.
 - 🎙️ **Stations from other games.** A new *GTA Radios* tab on the page plays full radio stations of GTA Vice City,
-  San Andreas, IV and V, with their DJs and ads, from recordings published on YouTube. Long recordings (hours) now play.
+  San Andreas, IV and V, with their DJs and ads, from recordings published on YouTube. Long recordings (hours) now play, and the wheel and the page show the
+  song really playing inside the station at each moment.
 - ♾️ **Endless radio.** When the queue ends, the radio carries on with similar songs (or other stations) instead of
   starting over. It can be turned off on the page.
 - ♥ **Like.** Hold □ Square on the wheel, or tap the heart on the page, to add the song to your Liked Music.

@@ -88,7 +88,7 @@ details summary:after{content:'▾';color:var(--mute);margin-left:auto}details[o
 <header><img class="logo" src="/logo.png" alt=""><div><h1 id="station">YT Music</h1><small data-t="tagline"></small></div><div class="pill" id="pill"><i class="dot"></i><span id="gameTxt"></span></div></header>
 
 <section class="card now"><div class="bgart" id="bgart"></div><div class="cover" id="cover"></div><div class="info">
-<div class="eyebrow" data-t="nowPlaying"></div><div class="title" id="title"></div><div class="artist" id="artist"></div><div class="state"><span id="state"></span><a class="ytl hidden" id="ytNow" target="_blank" rel="noopener"></a></div><div class="err" id="error"></div>
+<div class="eyebrow" id="eyebrow" data-t="nowPlaying"></div><div class="title" id="title"></div><div class="artist" id="artist"></div><div class="state"><span id="state"></span><a class="ytl hidden" id="ytNow" target="_blank" rel="noopener"></a></div><div class="err" id="error"></div>
 <div class="controls"><button class="ib" id="bShuffle"><svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4zm.3 9.4-1.4 1.4 3.1 3.1-2 2H20v-5.5l-2 2z"/></svg></button> <button class="ib" data-action="prev" id="bPrev"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
 <button class="ib big" id="bPlay"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
 <button class="ib" data-action="next" id="bNext"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
@@ -193,7 +193,7 @@ async function update(){try{let s=await(await fetch('/api/status',{cache:'no-sto
  if(s.lang&&s.lang!==lastLang){lastLang=LANG=s.lang;applyLang();queueKey='';histKey='';stations();if(loaded)playlists();}document.body.classList.add('ready');
  $('station').textContent=s.name||'YT Music';document.title=(s.name||'YT Music')+' · Miami YTRadio';
  let cur=s.queue[s.index];let has=!!(cur&&s.title);
- $('title').textContent=has?s.title:t('nothing');$('artist').textContent=has?(cur.artist||''):t('pick');
+ let live=has&&!!s.live_title;$('title').textContent=live?s.live_title:has?s.title:t('nothing');$('artist').textContent=live?(s.live_artist||''):has?(cur.artist||''):t('pick');$('eyebrow').textContent=t('nowPlaying')+(live&&s.name?' · '+s.name:'');
  let id=has?cur.id:'';if(id!==coverId){coverId=id;let u=thumb(id);$('cover').style.backgroundImage=u?'url("'+u+'")':'';$('bgart').style.backgroundImage=u?'url("'+u+'")':'';}
  $('state').textContent=s.state;{let y=$('ytNow');y.classList.toggle('hidden',!id);if(id){y.href='https://www.youtube.com/watch?v='+id;if(!y.firstChild)y.innerHTML=YT+'<span></span>';y.lastChild.textContent=t('openYt');}}$('error').textContent=s.error;
  playing=!s.paused&&!s.stopped&&s.queue.length>0;shuffle=!!s.shuffle;$('bShuffle').classList.toggle('on',shuffle);$('bShuffle').title=t('shuffle');$('playIcon').innerHTML=playing?PAUSE:PLAY;

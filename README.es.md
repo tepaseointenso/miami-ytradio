@@ -177,6 +177,12 @@ vuelve al inicio de la actual, y luego a la anterior). **Mantén R2 / L2** para 
 anterior (una emisora por pulsación: suelta y vuelve a mantener para la siguiente). Cada
 emisora empieza «en directo», en la canción que estaría sonando en ese momento, como al sintonizar una radio de verdad.
 
+Con una de **tus playlists de YouTube** sonando, mantener R2 / L2 funciona igual: pasa a la playlist siguiente /
+anterior de tu cuenta, en el orden en que la página las muestra en *Mis playlists* (hace falta haber iniciado sesión).
+
+En la página web, la **línea de tiempo de la canción** muestra por dónde va; arrástrala para adelantar o retroceder. En
+una emisora GTA abarca la canción que suena dentro de la emisora.
+
 <div align="center"><img src="docs/images/web-es.jpg" width="66%" alt="Página de configuración">&nbsp;<img src="docs/images/web-phone-es.jpg" width="23%" alt="Página de configuración en el móvil"></div>
 
 ### Privacidad

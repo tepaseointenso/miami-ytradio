@@ -30,6 +30,7 @@ button:hover,button:focus-visible{background:rgba(255,255,255,.16)}button:disabl
 .big{width:58px;height:58px;background:linear-gradient(135deg,var(--pink),var(--sun));color:#3B146B;border:0;box-shadow:0 6px 20px rgba(255,155,85,.45)}.big:hover{background:linear-gradient(135deg,var(--pink),var(--sun));filter:brightness(1.08)}.big svg{width:24px;height:24px}
 .vol{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--mute);font-size:13px}.vol svg{width:18px;height:18px;fill:currentColor}
 input[type=range]{accent-color:var(--pink);width:130px}
+.tl{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}.tl input[type=range]{flex:1;width:auto;min-width:0}
 .primary{background:linear-gradient(135deg,var(--acc),var(--pink) 55%,var(--acc2));border:0;font-weight:700;padding:13px 22px;box-shadow:0 6px 22px rgba(201,52,155,.4)}.primary:hover{filter:brightness(1.08);background:linear-gradient(135deg,var(--acc),var(--pink) 55%,var(--acc2))}
 .link{background:none;border:0;color:var(--mute);padding:6px 8px;text-decoration:underline}.link:hover{background:none;color:var(--text)}
 h2{font-size:19px;margin:0 0 4px;font-weight:800;letter-spacing:.02em}.sub{color:var(--mute);margin:0 0 16px;font-size:14px}
@@ -89,6 +90,7 @@ details summary:after{content:'▾';color:var(--mute);margin-left:auto}details[o
 
 <section class="card now"><div class="bgart" id="bgart"></div><div class="cover" id="cover"></div><div class="info">
 <div class="eyebrow" id="eyebrow" data-t="nowPlaying"></div><div class="title" id="title"></div><div class="artist" id="artist"></div><div class="state"><span id="state"></span><a class="ytl hidden" id="ytNow" target="_blank" rel="noopener"></a></div><div class="err" id="error"></div>
+<div class="tl hidden" id="tl"><span id="tCur">0:00</span><input type="range" id="seek" min="0" max="1" step="1" value="0"><span id="tLen">0:00</span></div>
 <div class="controls"><button class="ib" id="bShuffle"><svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4zm.3 9.4-1.4 1.4 3.1 3.1-2 2H20v-5.5l-2 2z"/></svg></button> <button class="ib" data-action="prev" id="bPrev"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
 <button class="ib big" id="bPlay"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
 <button class="ib" data-action="next" id="bNext"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
@@ -189,6 +191,13 @@ $('refresh').onclick=playlists;
 function mark(){document.querySelectorAll('.tile').forEach(d=>{let on=current.includes('list='+d.dataset.id);d.classList.toggle('active',on);d.querySelector('.badge').classList.toggle('hidden',!on);});}
 const PLAY='<path d="M8 5v14l11-7z"/>',PAUSE='<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
 let queueKey='',lastLang='',coverId='';
+/* the song's timeline: the radio says where it is every poll, the page moves it on in between; dragging it seeks */
+let tl={pos:0,len:0,at:0,run:false},seeking=false;
+const mmss=v=>{v=Math.max(0,Math.floor(v));let h=Math.floor(v/3600),m=Math.floor(v/60)%60,x=String(v%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x;};
+function tlDraw(){let r=$('seek');$('tl').classList.toggle('hidden',!(tl.len>0));if(!(tl.len>0)||seeking)return;let p=Math.min(tl.len,tl.pos+(tl.run?(performance.now()-tl.at)/1000:0));r.max=tl.len;r.value=Math.floor(p);$('tCur').textContent=mmss(p);$('tLen').textContent=mmss(tl.len);}
+setInterval(tlDraw,250);
+$('seek').oninput=e=>{seeking=true;$('tCur').textContent=mmss(+e.target.value);};
+$('seek').onchange=e=>{let v=+e.target.value;post('/api/action',{action:'seek',value:v}).then(()=>{tl.pos=v;tl.at=performance.now();}).catch(fail).finally(()=>{seeking=false;});};
 async function update(){try{let s=await(await fetch('/api/status',{cache:'no-store'})).json();
  if(s.lang&&s.lang!==lastLang){lastLang=LANG=s.lang;applyLang();queueKey='';histKey='';stations();if(loaded)playlists();}document.body.classList.add('ready');
  $('station').textContent=s.name||'YT Music';document.title=(s.name||'YT Music')+' · Miami YTRadio';
@@ -196,7 +205,7 @@ async function update(){try{let s=await(await fetch('/api/status',{cache:'no-sto
  let live=has&&!!s.live_title;$('title').textContent=live?s.live_title:has?s.title:t('nothing');$('artist').textContent=live?(s.live_artist||''):has?(cur.artist||''):t('pick');$('eyebrow').textContent=t('nowPlaying')+(live&&s.name?' · '+s.name:'');
  let id=has?cur.id:'';if(id!==coverId){coverId=id;let u=thumb(id);$('cover').style.backgroundImage=u?'url("'+u+'")':'';$('bgart').style.backgroundImage=u?'url("'+u+'")':'';}
  $('state').textContent=s.state;{let y=$('ytNow');y.classList.toggle('hidden',!id);if(id){y.href='https://www.youtube.com/watch?v='+id;if(!y.firstChild)y.innerHTML=YT+'<span></span>';y.lastChild.textContent=t('openYt');}}$('error').textContent=s.error;
- playing=!s.paused&&!s.stopped&&s.queue.length>0;shuffle=!!s.shuffle;$('bShuffle').classList.toggle('on',shuffle);$('bShuffle').title=t('shuffle');$('playIcon').innerHTML=playing?PAUSE:PLAY;
+ playing=!s.paused&&!s.stopped&&s.queue.length>0;shuffle=!!s.shuffle;if(!seeking){tl.pos=s.tpos||0;tl.len=s.tlen||0;tl.at=performance.now();tl.run=playing&&(s.state==='Reproduciendo'||s.state==='Playing');}tlDraw();$('bShuffle').classList.toggle('on',shuffle);$('bShuffle').title=t('shuffle');$('playIcon').innerHTML=playing?PAUSE:PLAY;
  $('pill').classList.toggle('on',!!s.game_ready);$('gameTxt').textContent=s.game_ready?t('connected'):t('waiting');
  current=s.url||'';mark();markSt();
  endless=s.endless!==false;notify=!!s.notify;$('bEndless').classList.toggle('on',endless);$('bNotify').classList.toggle('on',notify);$('bLike').title=t('like');

@@ -56,6 +56,10 @@ static std::string resume_id_;static unsigned long long resume_frames_=0;
    the video's tracklist and the position (it keeps counting while nobody listens); wheel, web page and notification */
 static std::string live_title_,live_artist_;
 static std::string cover_;   /* vi-ytm 1.0.6: the loaded playlist's cover (from the page), for the wheel icon */
+static double length_s_;      /* vi-ytm 1.0.6: length of the song playing (s, 0 = unknown), for the page's timeline */
+/* vi-ytm 1.0.6: the account's playlists (as "My playlists" on the page shows them), for R2 / L2 held on a playlist */
+static std::vector<AccountPlaylist> pls_;static std::atomic<bool> pls_busy_{false};static int pl_pick_=-1;
+static void playlists_refresh(){if(pls_busy_.exchange(true))return;std::thread([]{std::string e;auto l=account_playlists(e);{std::lock_guard<std::mutex> lock(mutex_);if(!l.empty())pls_=l;}pls_busy_=false;yt::log::line("wheel: %zu playlists of the account%s%s",l.size(),e.empty()?"":": ",e.c_str());}).detach();}
 static const StationList *station_of(const std::string &id){for(const auto &st:STATIONS)if(id==st.id)return &st;return nullptr;}
 static int station_song_at(const StationList *l,unsigned sec){int k=-1;for(unsigned i=0;i<l->n&&l->songs[i].sec<=sec;i++)k=(int)i;return k;}
 /* R2 / L2 on the wheel: the selection and its name change at once, the audio 0.5 s after the last press (switch_at_, steady
@@ -117,25 +121,41 @@ static void wheel_step(int dir){
  }
  radio_track_preview(pt.c_str(),pa.c_str());
 }
-/* R2 / L2 held on the wheel: the next / previous GTA station (only while one plays); every repeat moves one more */
+/* R2 / L2 held on the wheel: the next / previous GTA station while one plays, else the next / previous playlist of the
+   account (the page's "My playlists", in its order); one per hold, the choice plays 0.8 s later */
 static void station_step(int dir){
- std::string pt,pa;
+ std::string pt,pa;bool refresh=false;
  {std::lock_guard<std::mutex> lock(mutex_);if(index_>=queue_.size())return;const StationList *cur=station_of(queue_[index_].id);
-  if(!cur&&st_pick_<0)return;
+  if(!cur&&st_pick_<0){
+   if(pls_.empty()){refresh=true;}
+   else{int n=(int)pls_.size(),i=pl_pick_;std::string now=source_id(url_,"list");
+    if(i<0)for(int k=0;k<n;k++)if(pls_[k].id==now){i=k;break;}
+    i=i<0?(dir>0?0:n-1):(i+(dir>0?1:n-1))%n;pl_pick_=i;st_song_=-1;switch_at_=steady_ms()+800;pt=pls_[i].title;pa=pls_[i].subtitle;}
+  }
+  else{
   int n=(int)(sizeof STATIONS/sizeof STATIONS[0]),i=st_pick_>=0?st_pick_:(int)(cur-STATIONS);
-  i=(i+(dir>0?1:n-1))%n;st_pick_=i;st_song_=-1;switch_at_=steady_ms()+800;pt=STATIONS[i].name;pa=STATIONS[i].game;}
- radio_track_preview(pt.c_str(),pa.c_str());yt::log::line("wheel: station %s",pt.c_str());
+  i=(i+(dir>0?1:n-1))%n;st_pick_=i;pl_pick_=-1;st_song_=-1;switch_at_=steady_ms()+800;pt=STATIONS[i].name;pa=STATIONS[i].game;}}
+ if(refresh){playlists_refresh();yt::log::line("wheel: no playlists of the account yet (signed in?)");return;}
+ if(pt.empty())return;
+ radio_track_preview(pt.c_str(),pa.c_str());yt::log::line("wheel: %s %s",pl_pick_>=0?"playlist":"station",pt.c_str());
 }
 /* the pending R2 / L2 choice starts playing (from the player thread) */
 static void switch_due(){long long at=switch_at_.load();if(!at||steady_ms()<at)return;bool go=false;{std::lock_guard<std::mutex> lock(mutex_);if(switch_at_.load()==at){switch_at_=0;paused_=false;stopped_=false;
-  if(st_pick_>=0){station_load_locked(&STATIONS[st_pick_]);st_pick_=-1;}
+  if(st_pick_>=0){station_load_locked(&STATIONS[st_pick_]);st_pick_=-1;pl_pick_=-1;}
+  else if(pl_pick_>=0&&(size_t)pl_pick_<pls_.size()){const AccountPlaylist &p=pls_[pl_pick_];pending_="https://music.youtube.com/playlist?list="+p.id;pending_name_=p.title;
+   cover_=p.thumb.rfind("https://",0)==0?p.thumb:std::string();resume_id_.clear();live_title_.clear();live_artist_.clear();pl_pick_=-1;generation++;}
   else{if(st_song_>=0&&index_<queue_.size()){const StationList *st=station_of(queue_[index_].id);if(st&&st_song_<(int)st->n){resume_id_=st->id;resume_frames_=(unsigned long long)st->songs[st_song_].sec*48000;}}st_song_=-1;generation++;}
   go=true;}}if(go)radio_pcm_flush();}
 static void action(const std::string&a,int value){
  bool flush=false;int volume=-1;
  {std::lock_guard<std::mutex> lock(mutex_);
- if(a=="next"||a=="prev"||a=="play"||a=="stop")switch_at_=0;   /* they choose / stop on their own */
+ if(a=="next"||a=="prev"||a=="play"||a=="stop"){switch_at_=0;st_pick_=-1;pl_pick_=-1;st_song_=-1;}   /* they choose / stop on their own */
  if(a=="volume"||a=="vstep"){volume_=a=="vstep"?(volume_<55?70:volume_<85?100:40):std::max(0,std::min(200,value));volume=volume_;save_locked();radio_volume_shown(volume_);}   /* vstep: Triangle on the wheel, low 40 -> medium 70 -> high 100 */
+ else if(a=="seek"){   /* the page's timeline: seconds into the song (into the station's song for a GTA station) */
+  if(index_>=queue_.size()||value<0)return;const StationList *st=station_of(queue_[index_].id);unsigned base=0;
+  if(st){int k=station_song_at(st,st_now_sec());if(k>=0)base=st->songs[k].sec;}
+  resume_id_=queue_[index_].id;resume_frames_=(unsigned long long)(base+(unsigned)value)*48000;switch_at_=0;paused_=false;stopped_=false;generation++;flush=true;
+  yt::log::line("seek %s to %u s",resume_id_.c_str(),base+(unsigned)value);}
  else if(a=="pause"){paused_=true;state_=L("En pausa","Paused");flush=true;}
  else if(a=="resume"){paused_=false;stopped_=false;state_=L("Reproduciendo","Playing");}
  else if(a=="stop"){stopped_=true;state_=L("Detenido","Stopped");generation++;flush=true;}
@@ -181,7 +201,10 @@ static void like_current(){
   radio_notify(msg.c_str());yt::log::line("like %s: %s",id.c_str(),ok?"ok":e.c_str());}).detach();
 }
 static std::string url_decode(const std::string&s){std::string o;for(size_t i=0;i<s.size();i++){if(s[i]=='+')o+=' ';else if(s[i]=='%'&&i+2<s.size()&&isxdigit((unsigned char)s[i+1])&&isxdigit((unsigned char)s[i+2])){o+=(char)strtol(s.substr(i+1,2).c_str(),nullptr,16);i+=2;}else o+=s[i];}return o;}
-static std::string status(){uint32_t ring[8];int ready=radio_game_status(ring);char diag[512];radio_game_diag(diag,sizeof diag);std::lock_guard<std::mutex> lock(mutex_);std::string s="{\"pid\":"+std::to_string(getpid())+",\"state\":"+quote(state_)+",\"title\":"+quote(title_)+",\"error\":"+quote(error_)+",\"url\":"+quote(url_)+",\"index\":"+std::to_string(index_)+",\"volume\":"+std::to_string(volume_)+",\"game_ready\":"+(ready?"true":"false")+",\"audio_blocks\":"+std::to_string(ring[6])+",\"name\":"+quote(name_)+",\"lang\":\""+(ui_es()?"es":"en")+"\",\"paused\":"+(paused_?"true":"false")+",\"stopped\":"+(stopped_?"true":"false")+",\"shuffle\":"+(shuffle_?"true":"false")+",\"endless\":"+(endless_?"true":"false")+",\"notify\":"+(notify_?"true":"false")+",\"pos\":"+std::to_string(play_frames_.load()/48000)+",\"live_title\":"+quote(live_title_)+",\"live_artist\":"+quote(live_artist_)+",\"history\":["+[&]{std::string h;for(size_t i=0;i<history_.size();i++){if(i)h+=',';h+="{\"id\":"+quote(history_[i].id)+",\"title\":"+quote(history_[i].title)+",\"artist\":"+quote(history_[i].artist)+"}";}return h;}()+"]"+",\"account\":"+account_json()+",\"game\":"+diag+",\"queue\":[";for(size_t i=0;i<queue_.size();i++){if(i)s+=',';s+="{\"id\":"+quote(queue_[i].id)+",\"title\":"+quote(queue_[i].title)+",\"artist\":"+quote(queue_[i].artist)+"}";}return s+"]}";}
+static std::string status(){uint32_t ring[8];int ready=radio_game_status(ring);char diag[512];radio_game_diag(diag,sizeof diag);std::lock_guard<std::mutex> lock(mutex_);std::string s="{\"pid\":"+std::to_string(getpid())+",\"state\":"+quote(state_)+",\"title\":"+quote(title_)+",\"error\":"+quote(error_)+",\"url\":"+quote(url_)+",\"index\":"+std::to_string(index_)+",\"volume\":"+std::to_string(volume_)+",\"game_ready\":"+(ready?"true":"false")+",\"audio_blocks\":"+std::to_string(ring[6])+",\"name\":"+quote(name_)+",\"lang\":\""+(ui_es()?"es":"en")+"\",\"paused\":"+(paused_?"true":"false")+",\"stopped\":"+(stopped_?"true":"false")+",\"shuffle\":"+(shuffle_?"true":"false")+",\"endless\":"+(endless_?"true":"false")+",\"notify\":"+(notify_?"true":"false")+",\"pos\":"+std::to_string(play_frames_.load()/48000)+[&]{   /* the timeline: the song, or the station's song */
+  unsigned pos=(unsigned)(play_frames_.load()/48000),len=(unsigned)length_s_;const StationList *st=index_<queue_.size()?station_of(queue_[index_].id):nullptr;
+  if(st){int k=station_song_at(st,pos);if(k>=0){unsigned from=st->songs[k].sec,to=k+1<(int)st->n?st->songs[k+1].sec:len;pos-=from;len=to>from?to-from:0;}}
+  return ",\"tpos\":"+std::to_string(pos)+",\"tlen\":"+std::to_string(len);}()+",\"live_title\":"+quote(live_title_)+",\"live_artist\":"+quote(live_artist_)+",\"history\":["+[&]{std::string h;for(size_t i=0;i<history_.size();i++){if(i)h+=',';h+="{\"id\":"+quote(history_[i].id)+",\"title\":"+quote(history_[i].title)+",\"artist\":"+quote(history_[i].artist)+"}";}return h;}()+"]"+",\"account\":"+account_json()+",\"game\":"+diag+",\"queue\":[";for(size_t i=0;i<queue_.size();i++){if(i)s+=',';s+="{\"id\":"+quote(queue_[i].id)+",\"title\":"+quote(queue_[i].title)+",\"artist\":"+quote(queue_[i].artist)+"}";}return s+"]}";}
 /* one playlist load (its own thread): plays as soon as the first page is in, the rest is added while it plays; a newer
    load (load_gen) stops it. The saved song is looked for in every page until found. */
 static void loader(std::string load,std::string hint,unsigned mine){
@@ -235,7 +258,7 @@ static void player(){
   unsigned long long skip=0;
   Track next;{std::lock_guard<std::mutex> lock(mutex_);if(generation.load()!=epoch)continue;title_=song.track.title;state_=L("Reproduciendo","Playing");next=queue_[step_locked(idx,1)];
    if(!resume_id_.empty()&&resume_id_==track.id){skip=resume_frames_;resume_id_.clear();resume_frames_=0;}   /* only for that song: a load in progress may start the old queue for a moment */
-   play_frames_=skip;fails_=0;
+   play_frames_=skip;fails_=0;length_s_=song.length_s;
    if(history_.empty()||history_.front().id!=song.track.id){history_.insert(history_.begin(),song.track);if(history_.size()>50)history_.pop_back();}
    save_locked();}
   if(notify_&&!station_of(song.track.id)){std::string m="♪ "+song.track.title+(song.track.artist.empty()?"":" · "+song.track.artist);radio_notify(m.c_str());}
@@ -262,7 +285,7 @@ static void player(){
         if(notify_){std::string m="♪ "+disp_title+(disp_artist.empty()?"":" · "+disp_artist);radio_notify(m.c_str());}}}}if(pf/480000!=(pf-(unsigned long long)n)/480000){std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch)save_locked();}radio_volume(volume);if(!switch_at_.load())radio_track_title(disp_title.c_str(),disp_artist.c_str());std::lock_guard<std::mutex> lock(mutex_);fails_=0;state_=L("Reproduciendo","Playing");}else{if(n<0){std::lock_guard<std::mutex> lock(mutex_);state_=L("Esperando radio del juego","Waiting for the game's radio");}wait_ms(5);}
    }return true;
   },error,start_s,&seeked);
-  if(station_of(song.track.id))last_song=std::move(song);   /* kept for a jump inside the station (R2 / L2) */
+  last_song=std::move(song);   /* kept for a jump inside it (R2 / L2 in a station, the page's timeline); dropped when the next song starts */
   bool failed=false;
   {std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch){if(done){play_frames_=0;if(switch_at_.load())switch_at_=0;else index_=step_locked(idx,1);}else failed=!stopped_;}}
   if(failed)skip_or_stop(idx,epoch,error,L("Error de audio","Audio error"));
@@ -294,7 +317,7 @@ static void request(int fd){
  timeval timeout{2,0};setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof timeout);setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof timeout);std::string raw;char chunk[2048];size_t end=std::string::npos;
  while((end=raw.find("\r\n\r\n"))==std::string::npos){ssize_t n=recv(fd,chunk,sizeof chunk,0);if(n<=0||raw.size()+(size_t)n>12288)return;raw.append(chunk,(size_t)n);}
  auto first=raw.find("\r\n");std::string line=raw.substr(0,first);bool get=line.rfind("GET ",0)==0,post=line.rfind("POST ",0)==0;auto space=line.find(' ');auto space2=line.find(' ',space+1);if(space==std::string::npos||space2==std::string::npos)return;std::string path=line.substr(space+1,space2-space-1);
- if(get){if(path=="/")reply(fd,200,"text/html; charset=utf-8",WEB_UI);else if(path=="/bg.jpg")reply(fd,200,"image/jpeg",std::string((const char*)BG_JPG,sizeof BG_JPG),"public, max-age=86400");else if(path=="/logo.png")reply(fd,200,"image/png",app_icon_png(),"public, max-age=86400");else if(path=="/app")reply(fd,200,"text/html; charset=utf-8",app_page(lan_ip(),9201));else if(path.rfind("/api/search?q=",0)==0){std::string q=url_decode(path.substr(14));if(q.size()>200)q.resize(200);std::string e;auto l=q.empty()?std::vector<Found>{}:source_search(q,e);std::string j="{\"error\":"+quote(e)+",\"songs\":[";for(size_t i=0;i<l.size();i++){if(i)j+=',';j+="{\"id\":"+quote(l[i].id)+",\"title\":"+quote(l[i].title)+",\"artist\":"+quote(l[i].artist)+",\"thumb\":"+quote(l[i].thumb)+"}";}reply(fd,200,"application/json; charset=utf-8",j+"]}");}else if(path=="/api/status")reply(fd,200,"application/json; charset=utf-8",status());else if(path=="/api/account/playlists"){std::string e;auto l=account_playlists(e);std::string j="{\"error\":"+quote(e)+",\"playlists\":[";for(size_t i=0;i<l.size();i++){if(i)j+=',';j+="{\"id\":"+quote(l[i].id)+",\"title\":"+quote(l[i].title)+",\"subtitle\":"+quote(l[i].subtitle)+",\"thumb\":"+quote(l[i].thumb)+"}";}reply(fd,200,"application/json; charset=utf-8",j+"]}");}else reply(fd,404,"text/plain",L("Ruta no encontrada","Not found"));return;}
+ if(get){if(path=="/")reply(fd,200,"text/html; charset=utf-8",WEB_UI);else if(path=="/bg.jpg")reply(fd,200,"image/jpeg",std::string((const char*)BG_JPG,sizeof BG_JPG),"public, max-age=86400");else if(path=="/logo.png")reply(fd,200,"image/png",app_icon_png(),"public, max-age=86400");else if(path=="/app")reply(fd,200,"text/html; charset=utf-8",app_page(lan_ip(),9201));else if(path.rfind("/api/search?q=",0)==0){std::string q=url_decode(path.substr(14));if(q.size()>200)q.resize(200);std::string e;auto l=q.empty()?std::vector<Found>{}:source_search(q,e);std::string j="{\"error\":"+quote(e)+",\"songs\":[";for(size_t i=0;i<l.size();i++){if(i)j+=',';j+="{\"id\":"+quote(l[i].id)+",\"title\":"+quote(l[i].title)+",\"artist\":"+quote(l[i].artist)+",\"thumb\":"+quote(l[i].thumb)+"}";}reply(fd,200,"application/json; charset=utf-8",j+"]}");}else if(path=="/api/status")reply(fd,200,"application/json; charset=utf-8",status());else if(path=="/api/account/playlists"){std::string e;auto l=account_playlists(e);if(!l.empty()){std::lock_guard<std::mutex> lock(mutex_);pls_=l;}std::string j="{\"error\":"+quote(e)+",\"playlists\":[";for(size_t i=0;i<l.size();i++){if(i)j+=',';j+="{\"id\":"+quote(l[i].id)+",\"title\":"+quote(l[i].title)+",\"subtitle\":"+quote(l[i].subtitle)+",\"thumb\":"+quote(l[i].thumb)+"}";}reply(fd,200,"application/json; charset=utf-8",j+"]}");}else reply(fd,404,"text/plain",L("Ruta no encontrada","Not found"));return;}
  if(!post){reply(fd,405,"text/plain",L("Metodo no permitido","Method not allowed"));return;}
  size_t length=0;bool marker=false;for(size_t p=first+2;p<end;){auto e=raw.find("\r\n",p);auto h=raw.substr(p,e-p);if(!strncasecmp(h.c_str(),"Content-Length:",15)){char*tail=nullptr;long n=strtol(h.c_str()+15,&tail,10);if(n<0||n>4096||!tail||*tail){reply(fd,413,"text/plain",L("Solicitud demasiado grande","Request too large"));return;}length=(size_t)n;}if(!strncasecmp(h.c_str(),"X-VI-YTM:",9)){auto value=h.substr(9);value.erase(0,value.find_first_not_of(" \t"));if(value=="1")marker=true;}p=e+2;}
  if(!marker){reply(fd,403,"text/plain",L("Cabecera requerida","Header required"));return;}size_t body_at=end+4;while(raw.size()-body_at<length){ssize_t n=recv(fd,chunk,std::min(sizeof chunk,length-(raw.size()-body_at)),0);if(n<=0)return;raw.append(chunk,(size_t)n);}yyjson_doc*d=yyjson_read(raw.data()+body_at,length,0);if(!d){reply(fd,400,"text/plain",L("JSON no valido","Invalid JSON"));return;}auto*r=yyjson_doc_get_root(d);bool valid=false;
@@ -303,7 +326,7 @@ static void request(int fd){
  else if(path=="/api/playnext"){auto id=string_get(r,"id");if(source_id(id,"v").size()==11){play_next({id,string_get(r,"title").substr(0,200),string_get(r,"artist").substr(0,120)});valid=true;}}
  else if(path=="/api/account/login"){account_login();valid=true;}
  else if(path=="/api/account/logout"){account_logout();valid=true;}
- else if(path=="/api/action"){auto a=string_get(r,"action");int v=(int)yyjson_get_int(yyjson_obj_get(r,"value"));if(a=="next"||a=="prev"||a=="pause"||a=="resume"||a=="stop"||a=="play"||a=="volume"||a=="shuffle"||a=="endless"||a=="notify"||a=="remove"||a=="up"||a=="down"){action(a,v);valid=true;}else if(a=="like"){like_current();valid=true;}}
+ else if(path=="/api/action"){auto a=string_get(r,"action");int v=(int)yyjson_get_int(yyjson_obj_get(r,"value"));if(a=="next"||a=="prev"||a=="pause"||a=="resume"||a=="stop"||a=="play"||a=="seek"||a=="volume"||a=="shuffle"||a=="endless"||a=="notify"||a=="remove"||a=="up"||a=="down"){action(a,v);valid=true;}else if(a=="like"){like_current();valid=true;}}
  yyjson_doc_free(d);if(valid){if(path=="/api/load")radio_pcm_flush();reply(fd,200,"application/json","{\"ok\":true}");}else reply(fd,400,"text/plain",L("Solicitud no valida","Invalid request"));
 }
 static void controls(int fd){for(;;){char b[128];sockaddr_in peer{};socklen_t len=sizeof peer;ssize_t n=recvfrom(fd,b,sizeof b-1,0,(sockaddr*)&peer,&len);if(n<=0)continue;b[n]=0;std::string c=b;auto e=c.find_first_of("\r\n");if(e!=std::string::npos)c.resize(e);if(c=="wnext"||c=="wprev")wheel_step(c=="wnext"?1:-1);else if(c=="snext"||c=="sprev")station_step(c=="snext"?1:-1);else if(c=="next"||c=="prev"||c=="pause"||c=="resume"||c=="stop")action(c,0);else if(c.rfind("vol ",0)==0)action("volume",atoi(c.c_str()+4));else if(c=="shuf")action("shuffle",-1);else if(c=="vstep")action("vstep",0);else if(c=="like")like_current();else if(c=="quit"){yt::log::line("quit requested by a newer instance");radio_game_quiesce();_exit(0);}else if(c=="status"){std::string s=status();sendto(fd,s.data(),s.size(),0,(sockaddr*)&peer,len);}}}
@@ -325,6 +348,6 @@ int main(){
  }int udp=-1,server=-1;for(int i=0;i<50&&(udp<0||server<0);i++){if(udp<0)udp=bind_socket(SOCK_DGRAM,9112,true);if(server<0)server=bind_socket(SOCK_STREAM,9201,false);if(udp<0||server<0)wait_ms(100);}if(udp<0||server<0){radio_notify(udp<0?L("Miami YTRadio: el puerto UDP 9112 está ocupado (¿otro payload?). Reinicia la PS5 y envíalo de nuevo.","Miami YTRadio: UDP port 9112 is busy (another payload?). Restart the PS5 and send it again."):L("Miami YTRadio: el puerto TCP 9201 está ocupado (¿otro payload?). Reinicia la PS5 y envíalo de nuevo.","Miami YTRadio: TCP port 9201 is busy (another payload?). Restart the PS5 and send it again."));return 2;}if(listen(server,8)){radio_notify(L("Miami YTRadio: no se pudo abrir el puerto 9201.","Miami YTRadio: could not open port 9201."));return 3;}
  mkdir(ROOT,0777);mkdir("/data/vi-ytm/radio",0777);yt::log::open("/data/vi-ytm/radio.log");curl_global_init(CURL_GLOBAL_DEFAULT);state_=L("Preparando radio","Getting the radio ready");load_settings();account_init("/data/vi-ytm/auth.json");
  yt::log::line("Miami YTRadio: HTTP 9201, radio-only, native HTTPS and audio");
- pthread_t game;pthread_create(&game,nullptr,radio_game_run,nullptr);std::thread(player).detach();if(access("/data/vi-ytm/icon-follow.txt",F_OK)==0)std::thread(icon_worker).detach();   /* vi-ytm 1.0.6: off (console 2026-12-10: the game closed after it dropped the wheel row holding a second picture of ours); a test file turns it on */std::thread(controls,udp).detach();std::thread(announce).detach();std::thread([]{home_app_install(9201);}).detach();
+ pthread_t game;pthread_create(&game,nullptr,radio_game_run,nullptr);std::thread(player).detach();std::thread([]{wait_ms(20000);playlists_refresh();}).detach();   /* the account's playlists, for R2 / L2 held */if(access("/data/vi-ytm/icon-follow.txt",F_OK)==0)std::thread(icon_worker).detach();   /* vi-ytm 1.0.6: off (console 2026-12-10: the game closed after it dropped the wheel row holding a second picture of ours); a test file turns it on */std::thread(controls,udp).detach();std::thread(announce).detach();std::thread([]{home_app_install(9201);}).detach();
  for(;;){int client=accept(server,nullptr,nullptr);if(client>=0){request(client);close(client);}else wait_ms(50);}
 }

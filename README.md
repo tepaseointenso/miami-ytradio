@@ -50,17 +50,17 @@ better sound quality.
 
 | | |
 |---|---|
-| 📻 **A station of its own** | The last station on the wheel, with its own icon, named after the playlist that is playing. Like the game's own stations, the wheel shows the song and the artist under the playlist name, plus the controls. |
+| 📻 **A station of its own** | The last station on the wheel, named after the playlist that is playing, and its icon is the cover of that playlist (or the picture of the GTA station). Like the game's own stations, the wheel shows the song and the artist under the playlist name, plus the controls. |
 | 🔐 **Your YouTube account** *(optional)* | Sign in with a TV code, with no passwords or cookies. Your playlists, private ones and "Liked music" included, appear on the page. In the future it may also allow better sound quality. |
 | 🔎 **Song search** | Search for a song or an artist and tap it: it plays right away, then the radio carries on with your playlist. |
 | 🔗 **No account needed** | Everything works without signing in: search for songs, or paste a link to a public or unlisted playlist, or to a single song. |
 | 🎮 **Controller shortcuts** | With the radio wheel open on the station (**D-pad left** held), **R2** skips to the next song, **L2** goes back, **□ Square** turns shuffle on or off (hold it to *Like* the song) and **△ Triangle** sets the volume (low, medium, high). The text changes at once. The weapon wheel, the trunk and driving never change the song. |
 | 📻 **Radios in the game world** | The radios you find around the map play the station too, with the song and the controls. |
 | 🔀 **Shuffle** | Plays the playlist in random order, with no repeats. Turn it on from the page or with **□ Square** on the wheel. **R2** / **L2** follow that order too. |
-| 🎙️ **Stations from other games** | Full radio stations of GTA Vice City, San Andreas, IV and V, with their DJs and ads, one tap away on the page (*GTA Radios* tab). They come from recordings published on YouTube, and the wheel and the page show the real song playing inside each station. |
+| 🎙️ **Stations from other games** | Full radio stations of GTA Vice City, San Andreas, IV and V, with their DJs and ads, one tap away on the page: the best known are in a row at the top of *What do you want to hear?*, and the *GTA Radios* tab has all of them. They come from recordings published on YouTube, and the wheel and the page show the real song playing inside each station. |
 | ♾️ **Endless radio** | When the queue ends, the radio carries on with similar songs (or other stations, if a station was playing) instead of starting over. Can be turned off on the page. |
 | ♥ **Like** | Hold **□ Square** on the wheel, or tap the heart on the page, to add the song to your Liked Music (needs your account). |
-| 📋 **Queue and history** | Move songs up or down, remove them, add a search result to play next, and see the last 50 songs played. |
+| 📋 **Queue and history** | The queue is always in view on the page (beside everything else on a computer, right after "Now playing" on a phone), with the song playing and the next one marked and a search box for long playlists. Move songs up or down, remove them, add a search result to play next, and see the last 50 songs played. |
 | 🔔 **Song notifications** *(optional)* | A console notification with each new song. |
 | 📱 **Home screen app** | A *Miami YTRadio* tile opens the console's browser with a QR code, so you can set it up from your phone in seconds. |
 | 🌐 **English and Spanish** | The page, notifications and wheel texts follow the console's language. |

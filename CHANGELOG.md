@@ -2,32 +2,47 @@
 
 ## v1.0.6
 
-- 📻 **It behaves like a real radio station.** The music keeps playing when you are not listening: get out of the car
+### 📻 On the radio wheel
+
+- **It behaves like a real radio station.** The music keeps playing when you are not listening: get out of the car
   for ten minutes and, when you tune in again, the song has moved on instead of waiting where you left it. Pausing the
   game pauses it too.
+- 🖼️ **The station shows its own picture.** The wheel icon follows what is playing: the cover of your playlist, or the
+  picture of the GTA station. It changes as soon as you pick another one, and shows the next time you open the wheel.
 - 🎙️ **Stations from other games.** A new *GTA Radios* tab on the page plays full radio stations of GTA Vice City,
-  San Andreas, IV and V, with their DJs and ads, from recordings published on YouTube. Long recordings (hours) now play, and the wheel and the page show the
-  song really playing inside the station at each moment. On the wheel, a tap of R2 / L2 changes the song inside the
-  station and holding R2 / L2 changes the station; each station starts "live", like tuning in a real radio.
+  San Andreas, IV and V, with their DJs and ads, from recordings published on YouTube. Long recordings (hours) play,
+  and the wheel and the page show the song really playing inside the station at each moment. A tap of R2 / L2 changes
+  the song inside the station and holding R2 / L2 changes the station; each station starts "live", like tuning in a
+  real radio.
 - 🔁 **Holding R2 / L2 on your playlists too.** With one of your YouTube playlists playing, holding R2 / L2 moves to
   the next / previous playlist of your account, just like it changes station on a GTA station. One station or
-  playlist per hold; while you choose, the wheel shows its name at once and "Loading…" until it plays. Playlists YouTube
-  won't open (its personal mixes) are skipped.
-- 🏷️ **The station name stays up to date.** Loading a playlist from the page now shows its name the next time you open
-  the wheel, without having to close and open it again.
-- ⏱️ **Song timeline on the page.** See where the song is and drag to skip ahead or go back.
+  playlist per hold; while you choose, the wheel shows its name at once and "Loading…" until it plays. Playlists
+  YouTube won't open (its personal mixes) are skipped.
+- 🏷️ **The station name stays up to date**, also after loading a playlist from the page.
+- ♥ **Like.** Hold □ Square on the wheel, or tap the heart on the page, to add the song to your Liked Music.
+
+### 🌐 On the web page
+
+- 📋 **The queue always in view.** On a computer it is a panel beside everything else; on a phone it comes right after
+  "Now playing". The song playing and the next one are marked, it follows the song by itself, and it can be searched
+  (handy in long playlists). "Now playing" also shows what comes next, and loading a playlist shows it is on its way.
+- 🎙️ **GTA stations up front.** A row of well-known GTA stations now opens the "What do you want to hear?" card:
+  tap one to tune in, or *See all* for every station of each game.
+- ⏱️ **Song timeline.** See where the song is and drag to skip ahead or go back.
+- 🔀 **Queue and history.** Move songs up or down, remove them, put a search result next, and see the last 50 songs.
 - ♾️ **Endless radio.** When the queue ends, the radio carries on with similar songs (or other stations) instead of
   starting over. It can be turned off on the page.
-- ♥ **Like.** Hold □ Square on the wheel, or tap the heart on the page, to add the song to your Liked Music.
-- 📋 **Queue and history.** Move songs up or down, remove them, put a search result next, and see the last 50 songs.
-- 🔔 **Song notifications** (optional, on the page): a console notification with each new song.
+- 🔔 **Song notifications** (optional): a console notification with each new song.
+
+### ⚙️ Playback
+
 - ⏯️ **Picks up where it was.** After a restart the song goes on from the same point, not from the beginning.
 - ⚡ **Songs start faster** and recover better when YouTube refuses a link; age-restricted songs play through your
   account when you are signed in.
-- ℹ️ **Clear message on unsupported game versions** (#12) instead of the radio silently not appearing.
 - ⏭️ **Songs that can't be played are skipped.** Age-restricted, removed or blocked songs no longer stop the radio:
   it moves on to the next one. Before, if the radio stopped on one of those, it stayed silent even after restarting
   the console, until the settings were deleted (#13).
+- ℹ️ **Clear message on unsupported game versions** (#12) instead of the radio silently not appearing.
 
 ## v1.0.5
 

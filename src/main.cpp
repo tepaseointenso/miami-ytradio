@@ -401,7 +401,7 @@ static void icon_prefetch(){
 static void icon_worker(){
  std::string last;bool pre=false;
  for(int tick=0;;tick++){wait_ms(100);
-  std::string key,url,alt,next_cover;bool have_pls;
+  std::string key,url,alt,next_cover,pl_key_alt,pl_url_alt;bool have_pls;
   {std::lock_guard<std::mutex> lock(mutex_);have_pls=!pls_.empty();
    if(st_pick_>=0){const StationList&s=STATIONS[st_pick_];key=std::string("st:")+s.id;url=std::string("https://i.ytimg.com/vi/")+s.id+"/hqdefault.jpg";}
    else if(pl_pick_>=0&&(size_t)pl_pick_<pls_.size()){key=pl_key(pls_[pl_pick_].id);url=https_or_empty(pls_[pl_pick_].thumb);}
@@ -410,9 +410,9 @@ static void icon_worker(){
    /* vi-ytm 2.1: a playlist shows the cover of the song that plays, like the page (a podcast keeps its own cover). Every
       picture stays in the game until it closes (vipatch.c, IC_MAX): when only a few are left, songs not shown yet take the
       playlist's cover, so stations and playlists still get theirs */
-   else if(!podcast_&&index_<queue_.size()&&!queue_[index_].id.empty()&&(radio_icon_known(("song:"+queue_[index_].id).c_str())||radio_icon_room()>24)){
+   else if(!podcast_&&index_<queue_.size()&&!queue_[index_].id.empty()){
     key="song:"+queue_[index_].id;url="https://i.ytimg.com/vi/"+queue_[index_].id+"/hqdefault.jpg";
-    if(!url_.empty())alt=cover_;
+    if(!url_.empty()){alt=cover_;pl_key_alt="pl:"+url_;pl_url_alt=cover_;}
     size_t nx=step_locked(index_,1);if(nx<queue_.size()&&nx!=index_&&!station_of(queue_[nx].id))next_cover=queue_[nx].id;}
    else if(!url_.empty()&&!queue_.empty()){key="pl:"+url_+(podcast_?"#podcast":"");url=cover_;alt="https://i.ytimg.com/vi/"+queue_[0].id+"/hqdefault.jpg";}
    else key="default";}
@@ -421,7 +421,17 @@ static void icon_worker(){
   if(!next_cover.empty())std::thread([next_cover]{std::vector<unsigned char> px;std::string f;icon_get("song:"+next_cover,"https://i.ytimg.com/vi/"+next_cover+"/hqdefault.jpg","",px,f);}).detach();   /* the next song's cover ready ahead */
   if(key=="default"){radio_icon_set("default",nullptr);continue;}
   std::vector<unsigned char> rgba;std::string from;
-  if(icon_get(key,url,alt,rgba,from)){radio_icon_set(key.c_str(),rgba.data());yt::log::line("icon: %s from %s",key.c_str(),from.c_str());}
+  if(icon_get(key,url,alt,rgba,from)){
+   std::string tex=key;
+   if(key.rfind("song:",0)==0){   /* vi-ytm 2.1: one texture per picture (an album's songs share one), by what it looks like */
+    tex=cover_key(rgba);
+    if(tex.empty())tex=key;
+    else if(!radio_icon_known(tex.c_str())&&radio_icon_room()<=24){   /* few pictures left in this game: the playlist's cover */
+     std::vector<unsigned char> pl;std::string pf;
+     if(!pl_key_alt.empty()&&icon_get(pl_key_alt,pl_url_alt,"",pl,pf)){radio_icon_set(pl_key_alt.c_str(),pl.data());yt::log::line("icon: %s: %d pictures left in this game, the playlist's cover",key.c_str(),radio_icon_room());}
+     else radio_icon_set("default",nullptr);
+     continue;}}
+   radio_icon_set(tex.c_str(),rgba.data());yt::log::line("icon: %s%s%s from %s",key.c_str(),tex==key?"":" as ",tex==key?"":tex.c_str(),from.c_str());}
   else{yt::log::line("icon: %s: no picture from %s: Miami YT",key.c_str(),url.c_str());radio_icon_set("default",nullptr);}
  }
 }

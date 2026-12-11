@@ -230,7 +230,7 @@ propia ni por un comodín:
   cualquier regla que los incluya.
 - **Listas de bloqueo del router:** la misma comprobación.
 
-No hace falta desbloquear los servidores de Sony: la radio solo habla con YouTube (y con Last.fm, si lo conectas).
+No hace falta desbloquear los servidores de Sony: la radio solo habla con YouTube.
 
 Los registros están en `/data/vi-ytm/payload.log` (integración con el juego) y `/data/vi-ytm/radio.log` (YouTube y
 reproducción). Si reportas un problema en un issue, adjunta los dos archivos e indica tu firmware y qué otros mods o

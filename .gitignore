@@ -8,4 +8,3 @@ build/
 *cookies*
 *browser.json*
 .claude/
-tools/lastfm.env

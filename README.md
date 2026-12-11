@@ -226,7 +226,7 @@ the blocked domains. To fix it, make sure none of these is blocked, by a rule of
   rule that covers them.
 - **Router blocklists:** the same check.
 
-You don't need to unblock Sony's servers: the radio only talks to YouTube (and Last.fm, if you connect it).
+You don't need to unblock Sony's servers: the radio only talks to YouTube.
 
 Logs are in `/data/vi-ytm/payload.log` (game integration) and `/data/vi-ytm/radio.log` (YouTube and playback).
 When you report a problem in an issue, attach both files and say your firmware and which other mods or patches you use.

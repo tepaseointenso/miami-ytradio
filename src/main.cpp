@@ -2,7 +2,6 @@
 #include "lang.h"
 #include "homeapp.h"
 #include "account.h"
-#include "lastfm.h"
 #include "netcheck.h"
 #include "decode.h"
 #include "radio_game.h"
@@ -69,8 +68,6 @@ static std::string pl_try_url_;static int pl_try_idx_=-1,pl_dir_=1,pl_from_=-1,p
 static void playlists_refresh(){if(pls_busy_.exchange(true))return;std::thread([]{std::string e;auto l=account_playlists(e);{std::lock_guard<std::mutex> lock(mutex_);if(!l.empty())pls_=l;}pls_busy_=false;yt::log::line("wheel: %zu playlists of the account%s%s",l.size(),e.empty()?"":": ",e.c_str());}).detach();}
 static const StationList *station_of(const std::string &id){for(const auto &st:STATIONS)if(id==st.id)return &st;return nullptr;}
 static int station_song_at(const StationList *l,unsigned sec){int k=-1;for(unsigned i=0;i<l->n&&l->songs[i].sec<=sec;i++)k=(int)i;return k;}
-/* vi-ytm 2.1: how long a station's song lasts (to the next song, or to the end of the recording), for Last.fm */
-static unsigned station_song_len(const StationList *l,int k,double total){unsigned end=k+1<(int)l->n?l->songs[k+1].sec:(unsigned)total;return end>l->songs[k].sec?end-l->songs[k].sec:0;}
 /* R2 / L2 on the wheel: the selection and its name change at once, the audio 0.5 s after the last press (switch_at_, steady
    ms; 0 = none). The game crashed when the audio switched at the moment of a press (console 2026-12-04). */
 static std::atomic<long long> switch_at_{0};
@@ -269,7 +266,7 @@ static std::string status(){uint32_t ring[8];int ready=radio_game_status(ring);c
   const StationList *st=index_<queue_.size()?station_of(queue_[index_].id):nullptr;if(!st||!st->n)return std::string();
   std::string o=",\"st_cur\":"+std::to_string(station_song_at(st,(unsigned)(play_frames_.load()/48000)))+",\"st_songs\":[";
   for(unsigned i=0;i<st->n;i++){if(i)o+=',';o+="{\"title\":"+quote(st->songs[i].title)+",\"artist\":"+quote(st->songs[i].artist)+"}";}
-  return o+"]";}()+",\"history\":["+[&]{std::string h;for(size_t i=0;i<history_.size();i++){if(i)h+=',';h+="{\"id\":"+quote(history_[i].id)+",\"title\":"+quote(history_[i].title)+",\"artist\":"+quote(history_[i].artist)+"}";}return h;}()+"]"+",\"account\":"+account_json()+",\"lastfm\":"+lastfm_json()+",\"net\":{\"kind\":\""+(net_.kind==NetCheck::dns_blocked?"dns":net_.kind==NetCheck::offline?"offline":"")+"\",\"blocked\":["+[&]{std::string o;for(size_t i=0;i<net_.blocked.size();i++){if(i)o+=',';o+=quote(net_.blocked[i]);}return o;}()+"]}"+",\"game\":"+diag+",\"queue\":[";for(size_t i=0;i<queue_.size();i++){if(i)s+=',';const StationList *qs=station_of(queue_[i].id);   /* a station shows its name and game (loaded from the page, its title was the video id) */
+  return o+"]";}()+",\"history\":["+[&]{std::string h;for(size_t i=0;i<history_.size();i++){if(i)h+=',';h+="{\"id\":"+quote(history_[i].id)+",\"title\":"+quote(history_[i].title)+",\"artist\":"+quote(history_[i].artist)+"}";}return h;}()+"]"+",\"account\":"+account_json()+",\"net\":{\"kind\":\""+(net_.kind==NetCheck::dns_blocked?"dns":net_.kind==NetCheck::offline?"offline":"")+"\",\"blocked\":["+[&]{std::string o;for(size_t i=0;i<net_.blocked.size();i++){if(i)o+=',';o+=quote(net_.blocked[i]);}return o;}()+"]}"+",\"game\":"+diag+",\"queue\":[";for(size_t i=0;i<queue_.size();i++){if(i)s+=',';const StationList *qs=station_of(queue_[i].id);   /* a station shows its name and game (loaded from the page, its title was the video id) */
   s+="{\"id\":"+quote(queue_[i].id)+",\"title\":"+quote(qs?std::string(qs->name):queue_[i].title)+",\"artist\":"+quote(qs?std::string(qs->game):queue_[i].artist)+"}";}return s+"]}";}
 /* one playlist load (its own thread): plays as soon as the first page is in, the rest is added while it plays; a newer
    load (load_gen) stops it. The saved song is looked for in every page until found. */
@@ -342,8 +339,6 @@ static void player(){
    if(history_.empty()||history_.front().id!=song.track.id){history_.insert(history_.begin(),song.track);if(history_.size()>50)history_.pop_back();}
    save_locked();}
   if(notify_&&!station_of(song.track.id)){std::string m="♪ "+song.track.title+(song.track.artist.empty()?"":" · "+song.track.artist);radio_notify(m.c_str());}
-  /* vi-ytm 2.1: Last.fm gets the song (not a podcast's episode, not a long video such as a mix or a full album) */
-  if(!station_of(song.track.id)){bool pod;{std::lock_guard<std::mutex> lock(mutex_);pod=podcast_;}if(!pod&&song.length_s<20*60)lastfm_track(song.track.artist,song.track.title,(unsigned)song.length_s);else lastfm_track("","",0);}
   if(skip)yt::log::line("resuming %s at %llu s",track.id.c_str(),skip/48000);
   if(!(ahead.valid()&&ahead_id==next.id)&&next.id!=song.track.id){   /* already on its way (a jump inside a station restarts this one) */
    if(ahead.valid()){ahead_cancel->store(1);ahead.get();}
@@ -358,13 +353,12 @@ static void player(){
   /* a station's notification for the song it starts on (tuning in, R2 / L2, Next / Previous, shuffle inside the station:
      all restart the video at a song); later songs of the same video are notified as they come (below) */
   if(notify_&&sl){std::string m="♪ "+disp_title+(disp_artist.empty()?"":" · "+disp_artist);radio_notify(m.c_str());}
-  if(sl){if(live_k>=0)lastfm_track(disp_artist,disp_title,station_song_len(sl,live_k,song.length_s));else lastfm_track("","",0);}   /* a station: its song, not the DJ or the station itself */
   radio_track_title(disp_title.c_str(),disp_artist.c_str());
   double seeked=0;double start_s=skip?(double)skip/48000:0;
   std::string error;bool done=decode_song(song,[&](const int16_t*pcm,size_t frames){
    size_t pos=0;if(skip&&seeked>0)skip=0;if(skip){size_t drop=skip<frames?(size_t)skip:frames;skip-=drop;pos=drop;}
    while(pos<frames){switch_due();if(generation.load()!=epoch)return false;bool pause,stop;int volume;{std::lock_guard<std::mutex> lock(mutex_);pause=paused_;stop=stopped_;volume=volume_;}if(stop)return false;if(pause){wait_ms(20);continue;}
-    int n=radio_pcm_push(pcm+pos*2,frames-pos);if(n>0){pos+=(size_t)n;unsigned long long pf=play_frames_.fetch_add((unsigned long long)n)+(unsigned long long)n;lastfm_played((unsigned)n);
+    int n=radio_pcm_push(pcm+pos*2,frames-pos);if(n>0){pos+=(size_t)n;unsigned long long pf=play_frames_.fetch_add((unsigned long long)n)+(unsigned long long)n;
      if(sl){int k=station_song_at(sl,(unsigned)(pf/48000));
       if(k!=live_k&&live_k>=0&&k==live_k+1){   /* a song of the station ended: with shuffle on, its random pick plays next */
        std::lock_guard<std::mutex> lock(mutex_);int sn=shuf_next_locked(sl);
@@ -373,8 +367,7 @@ static void player(){
        if(k>=0){disp_title=sl->songs[k].title;disp_artist=sl->songs[k].artist;}else{disp_title=sl->name;disp_artist=sl->game;}
        {std::lock_guard<std::mutex> lock(mutex_);live_title_=k>=0?disp_title:std::string();live_artist_=k>=0?disp_artist:std::string();if(k>=0)shuf_pick_locked(sl,k);}
        if(k>=0){yt::log::line("station %s: %s - %s",song.track.id.c_str(),disp_artist.c_str(),disp_title.c_str());
-        if(notify_){std::string m="♪ "+disp_title+(disp_artist.empty()?"":" · "+disp_artist);radio_notify(m.c_str());}}
-       if(k>=0)lastfm_track(disp_artist,disp_title,station_song_len(sl,k,song.length_s));else lastfm_track("","",0);}}if(pf/480000!=(pf-(unsigned long long)n)/480000){std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch)save_locked();}radio_volume(volume);if(!switch_at_.load())radio_track_title(disp_title.c_str(),disp_artist.c_str());std::lock_guard<std::mutex> lock(mutex_);fails_=0;state_=L("Reproduciendo","Playing");}else{if(n<0){std::lock_guard<std::mutex> lock(mutex_);state_=L("Esperando radio del juego","Waiting for the game's radio");}wait_ms(5);}
+        if(notify_){std::string m="♪ "+disp_title+(disp_artist.empty()?"":" · "+disp_artist);radio_notify(m.c_str());}}}}if(pf/480000!=(pf-(unsigned long long)n)/480000){std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch)save_locked();}radio_volume(volume);if(!switch_at_.load())radio_track_title(disp_title.c_str(),disp_artist.c_str());std::lock_guard<std::mutex> lock(mutex_);fails_=0;state_=L("Reproduciendo","Playing");}else{if(n<0){std::lock_guard<std::mutex> lock(mutex_);state_=L("Esperando radio del juego","Waiting for the game's radio");}wait_ms(5);}
    }return true;
   },error,start_s,&seeked);
   last_song=std::move(song);   /* kept for a jump inside it (R2 / L2 in a station, the page's timeline); dropped when the next song starts */
@@ -439,8 +432,6 @@ static void request(int fd){
  else if(path=="/api/playnext"){auto id=string_get(r,"id");if(source_id(id,"v").size()==11){play_next({id,string_get(r,"title").substr(0,200),string_get(r,"artist").substr(0,120)});valid=true;}}
  else if(path=="/api/account/login"){account_login();valid=true;}
  else if(path=="/api/account/logout"){account_logout();valid=true;}
- else if(path=="/api/lastfm/login"){lastfm_login();valid=true;}
- else if(path=="/api/lastfm/logout"){lastfm_logout();valid=true;}
  else if(path=="/api/action"){auto a=string_get(r,"action");int v=(int)yyjson_get_int(yyjson_obj_get(r,"value"));if(a=="next"||a=="prev"||a=="pause"||a=="resume"||a=="stop"||a=="play"||a=="seek"||a=="volume"||a=="shuffle"||a=="endless"||a=="notify"||a=="remove"||a=="up"||a=="down"||a=="stsong"){action(a,v);valid=true;}else if(a=="like"){like_current();valid=true;}}
  yyjson_doc_free(d);if(valid){if(path=="/api/load")radio_pcm_flush();reply(fd,200,"application/json","{\"ok\":true}");}else reply(fd,400,"text/plain",L("Solicitud no valida","Invalid request"));
 }
@@ -461,7 +452,7 @@ int main(){
   for(int i=0;i<50&&lock<0;i++){if(s>=0&&i%10==0)sendto(s,"quit",4,0,(sockaddr*)&a,sizeof a);wait_ms(100);lock=bind_socket(SOCK_DGRAM,9118,true);}
   if(s>=0)close(s);if(lock<0){radio_notify(L("Miami YTRadio: ya hay otra copia abierta y no se cerró (UDP 9118). Reinicia la PS5 y envíalo de nuevo.","Miami YTRadio: another copy is running and did not close (UDP 9118). Restart the PS5 and send it again."));return 1;}
  }int udp=-1,server=-1;for(int i=0;i<50&&(udp<0||server<0);i++){if(udp<0)udp=bind_socket(SOCK_DGRAM,9112,true);if(server<0)server=bind_socket(SOCK_STREAM,9201,false);if(udp<0||server<0)wait_ms(100);}if(udp<0||server<0){radio_notify(udp<0?L("Miami YTRadio: el puerto UDP 9112 está ocupado (¿otro payload?). Reinicia la PS5 y envíalo de nuevo.","Miami YTRadio: UDP port 9112 is busy (another payload?). Restart the PS5 and send it again."):L("Miami YTRadio: el puerto TCP 9201 está ocupado (¿otro payload?). Reinicia la PS5 y envíalo de nuevo.","Miami YTRadio: TCP port 9201 is busy (another payload?). Restart the PS5 and send it again."));return 2;}if(listen(server,8)){radio_notify(L("Miami YTRadio: no se pudo abrir el puerto 9201.","Miami YTRadio: could not open port 9201."));return 3;}
- mkdir(ROOT,0777);mkdir("/data/vi-ytm/radio",0777);yt::log::open("/data/vi-ytm/radio.log");curl_global_init(CURL_GLOBAL_DEFAULT);state_=L("Preparando radio","Getting the radio ready");load_settings();account_init("/data/vi-ytm/auth.json");lastfm_init("/data/vi-ytm/lastfm.json");
+ mkdir(ROOT,0777);mkdir("/data/vi-ytm/radio",0777);yt::log::open("/data/vi-ytm/radio.log");curl_global_init(CURL_GLOBAL_DEFAULT);state_=L("Preparando radio","Getting the radio ready");load_settings();account_init("/data/vi-ytm/auth.json");
  yt::log::line("Miami YTRadio: HTTP 9201, radio-only, native HTTPS and audio");
  pthread_t game;pthread_create(&game,nullptr,radio_game_run,nullptr);std::thread(player).detach();std::thread([]{wait_ms(20000);playlists_refresh();}).detach();   /* the account's playlists, for R2 / L2 held */if(access("/data/vi-ytm/icon-off.txt",F_OK)!=0)std::thread(icon_worker).detach();   /* vi-ytm 1.0.6: the wheel icon follows what plays (each picture keeps its own use count, so the game never frees it); icon-off.txt turns it off */std::thread(controls,udp).detach();std::thread(announce).detach();std::thread([]{wait_ms(15000);net_probe();}).detach();   /* vi-ytm 2.1: a DNS block is told at start, before the first song fails */std::thread([]{home_app_install(9201);}).detach();
  for(;;){int client=accept(server,nullptr,nullptr);if(client>=0){request(client);close(client);}else wait_ms(50);}

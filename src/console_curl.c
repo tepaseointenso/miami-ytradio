@@ -171,6 +171,15 @@ static int console_curl_lookup(const char *name, struct in_addr *address)
     return result;
 }
 
+int console_curl_resolve(const char *name, uint32_t *address)
+{
+    struct in_addr a;
+    const int failed = console_curl_lookup(name, &a);
+    if (failed == 0)
+        *address = a.s_addr;
+    return failed;
+}
+
 int getaddrinfo(const char *node, const char *service, const struct addrinfo *hints,
                 struct addrinfo **result)
 {

@@ -22,6 +22,7 @@
 #define CONSOLE_CURL_H
 
 #include <curl/curl.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -45,6 +46,10 @@ extern "C"
      * (elevated), /<sandbox word>/common/cert/CA_LIST.cer in the sandbox.
      * Checked again on every call, so it follows a change of root. */
     const char *console_curl_ca_file(void);
+
+    /* vi-ytm 2.1: one name to its IPv4 address (network byte order) through the system resolver, as curl looks it up.
+     * 0 on success. For netcheck.cpp, which can't call getaddrinfo itself (the SDK's libc copy would clash). */
+    int console_curl_resolve(const char *name, uint32_t *address);
 
 #ifdef __cplusplus
 }

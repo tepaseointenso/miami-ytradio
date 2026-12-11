@@ -208,8 +208,29 @@ una emisora GTA abarca la canción que suena dentro de la emisora.
 | La emisora no aparece, o el juego se cierra, al usar otros mods (generación de fotogramas, parches del Patch Manager) | Actualiza a Miami YTRadio **v1.0.5** o posterior y revisa la [tabla de compatibilidad](#compatibilidad-con-otros-mods-y-parches). |
 | La canción cambia al cambiar de arma | Actualiza a la **v1.0.5** o posterior: los botones ahora solo funcionan en la rueda de radio. |
 | La página no abre | Usa la dirección exacta de la notificación y comprueba que el móvil o el ordenador están en la misma red que la PS5. |
-| «No se pudo reproducir la canción» | Prueba con otra canción. Si no suena ninguna, puede que YouTube haya cambiado algo por su parte. |
+| «No se pudo reproducir la canción» | Prueba con otra canción. Si no suena ninguna, o el error dice `resolve`, revisa primero tu DNS: mira [No suena nada: revisa tu DNS](#no-suena-nada-revisa-tu-dns). Si no es eso, puede que YouTube haya cambiado algo por su parte. |
 | Se desordenan las emisoras o los nombres | Si activaste el antiguo título en vivo (`live_label=1` en `/data/vi-ytm/radio/radio.txt`), cámbialo a `live_label=0` y reinicia el juego. Ya no hace falta. |
+
+### No suena nada: revisa tu DNS
+
+Si todas las canciones fallan con «No se pudo reproducir la canción» y `resolve`, también las emisoras GTA, la consola
+no encuentra YouTube. Casi siempre la causa es una lista de bloqueo: la que usas para bloquear PSN y las
+actualizaciones (nanoDNS en la consola, Pi-hole, AdGuard Home o las listas del router) también está bloqueando los
+dominios de YouTube.
+
+La radio lo comprueba sola. Si tu DNS bloquea YouTube, la página de configuración y una notificación en el juego dicen
+qué dominios están bloqueados. Para solucionarlo, comprueba que ninguno de estos está bloqueado, ni por una regla
+propia ni por un comodín:
+
+`youtube.com` · `googlevideo.com` · `ytimg.com` · `googleapis.com` · `ggpht.com`
+
+- **Pi-hole / AdGuard Home:** abre el registro de consultas, filtra por la dirección de tu PS5 y pon una canción. Si
+  alguno aparece como bloqueado, añádelo a la lista de permitidos.
+- **nanoDNS u otro DNS en la consola:** abre su configuración o lista de bloqueo (por ejemplo `nanodns.ini`) y quita
+  cualquier regla que los incluya.
+- **Listas de bloqueo del router:** la misma comprobación.
+
+No hace falta desbloquear los servidores de Sony: la radio solo habla con YouTube (y con Last.fm, si lo conectas).
 
 Los registros están en `/data/vi-ytm/payload.log` (integración con el juego) y `/data/vi-ytm/radio.log` (YouTube y
 reproducción). Si reportas un problema en un issue, adjunta los dos archivos e indica tu firmware y qué otros mods o

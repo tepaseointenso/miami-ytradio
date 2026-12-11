@@ -2,6 +2,8 @@
 #include "lang.h"
 #include "homeapp.h"
 #include "account.h"
+#include "lastfm.h"
+#include "netcheck.h"
 #include "decode.h"
 #include "radio_game.h"
 #include "web_ui.h"
@@ -67,10 +69,27 @@ static std::string pl_try_url_;static int pl_try_idx_=-1,pl_dir_=1,pl_from_=-1,p
 static void playlists_refresh(){if(pls_busy_.exchange(true))return;std::thread([]{std::string e;auto l=account_playlists(e);{std::lock_guard<std::mutex> lock(mutex_);if(!l.empty())pls_=l;}pls_busy_=false;yt::log::line("wheel: %zu playlists of the account%s%s",l.size(),e.empty()?"":": ",e.c_str());}).detach();}
 static const StationList *station_of(const std::string &id){for(const auto &st:STATIONS)if(id==st.id)return &st;return nullptr;}
 static int station_song_at(const StationList *l,unsigned sec){int k=-1;for(unsigned i=0;i<l->n&&l->songs[i].sec<=sec;i++)k=(int)i;return k;}
+/* vi-ytm 2.1: how long a station's song lasts (to the next song, or to the end of the recording), for Last.fm */
+static unsigned station_song_len(const StationList *l,int k,double total){unsigned end=k+1<(int)l->n?l->songs[k+1].sec:(unsigned)total;return end>l->songs[k].sec?end-l->songs[k].sec:0;}
 /* R2 / L2 on the wheel: the selection and its name change at once, the audio 0.5 s after the last press (switch_at_, steady
    ms; 0 = none). The game crashed when the audio switched at the moment of a press (console 2026-12-04). */
 static std::atomic<long long> switch_at_{0};
 static long long steady_ms(){return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
+/* vi-ytm 2.1: when YouTube can't be reached by name (an error such as "resolve"), the console's DNS is checked for the
+   domains the radio needs (netcheck.h); a block is told on the page (status "net") and with a notification in the game,
+   once per new finding. Cleared when a song plays again. */
+static NetCheck net_;static std::atomic<bool> net_busy_{false};static std::atomic<long long> net_at_{0};
+static std::string net_join(const NetCheck&n){std::string o;for(size_t i=0;i<n.blocked.size();i++){if(i)o+=", ";o+=n.blocked[i];}return o;}
+static void net_probe(){
+ long long now=steady_ms();if(net_busy_.load()||(net_at_.load()&&now-net_at_.load()<60000))return;if(net_busy_.exchange(true))return;net_at_=now;
+ std::thread([]{NetCheck n=net_check();bool tell;{std::lock_guard<std::mutex> lock(mutex_);tell=n.kind!=NetCheck::ok&&(n.kind!=net_.kind||n.blocked!=net_.blocked);net_=n;}
+  if(n.kind==NetCheck::dns_blocked){yt::log::line("netcheck: blocked by the DNS: %s",net_join(n).c_str());
+   if(tell){std::string m=std::string(L("Miami YTRadio: tu DNS bloquea YouTube (","Miami YTRadio: your DNS is blocking YouTube ("))+net_join(n)+L("). Permítelo en tu lista de bloqueo para que suene la radio.","). Allow it in your blocklist so the radio can play.");radio_notify(m.c_str());}}
+  else if(n.kind==NetCheck::offline){yt::log::line("netcheck: no DNS / Internet");if(tell)radio_notify(L("Miami YTRadio: sin Internet: la consola no encuentra YouTube ni otros sitios.","Miami YTRadio: no Internet: the console can't find YouTube or other sites."));}
+  else yt::log::line("netcheck: YouTube resolves");
+  net_busy_=false;}).detach();
+}
+static bool net_error(const std::string&e){return e.find("resolve")!=std::string::npos||e.find("connect")!=std::string::npos||e.find("timeout")!=std::string::npos;}
 static std::vector<size_t> order_;
 static std::mt19937 rng_((unsigned)std::chrono::steady_clock::now().time_since_epoch().count()^(unsigned)getpid());
 /* the order starts at the current song, the rest shuffled */
@@ -250,7 +269,7 @@ static std::string status(){uint32_t ring[8];int ready=radio_game_status(ring);c
   const StationList *st=index_<queue_.size()?station_of(queue_[index_].id):nullptr;if(!st||!st->n)return std::string();
   std::string o=",\"st_cur\":"+std::to_string(station_song_at(st,(unsigned)(play_frames_.load()/48000)))+",\"st_songs\":[";
   for(unsigned i=0;i<st->n;i++){if(i)o+=',';o+="{\"title\":"+quote(st->songs[i].title)+",\"artist\":"+quote(st->songs[i].artist)+"}";}
-  return o+"]";}()+",\"history\":["+[&]{std::string h;for(size_t i=0;i<history_.size();i++){if(i)h+=',';h+="{\"id\":"+quote(history_[i].id)+",\"title\":"+quote(history_[i].title)+",\"artist\":"+quote(history_[i].artist)+"}";}return h;}()+"]"+",\"account\":"+account_json()+",\"game\":"+diag+",\"queue\":[";for(size_t i=0;i<queue_.size();i++){if(i)s+=',';const StationList *qs=station_of(queue_[i].id);   /* a station shows its name and game (loaded from the page, its title was the video id) */
+  return o+"]";}()+",\"history\":["+[&]{std::string h;for(size_t i=0;i<history_.size();i++){if(i)h+=',';h+="{\"id\":"+quote(history_[i].id)+",\"title\":"+quote(history_[i].title)+",\"artist\":"+quote(history_[i].artist)+"}";}return h;}()+"]"+",\"account\":"+account_json()+",\"lastfm\":"+lastfm_json()+",\"net\":{\"kind\":\""+(net_.kind==NetCheck::dns_blocked?"dns":net_.kind==NetCheck::offline?"offline":"")+"\",\"blocked\":["+[&]{std::string o;for(size_t i=0;i<net_.blocked.size();i++){if(i)o+=',';o+=quote(net_.blocked[i]);}return o;}()+"]}"+",\"game\":"+diag+",\"queue\":[";for(size_t i=0;i<queue_.size();i++){if(i)s+=',';const StationList *qs=station_of(queue_[i].id);   /* a station shows its name and game (loaded from the page, its title was the video id) */
   s+="{\"id\":"+quote(queue_[i].id)+",\"title\":"+quote(qs?std::string(qs->name):queue_[i].title)+",\"artist\":"+quote(qs?std::string(qs->game):queue_[i].artist)+"}";}return s+"]}";}
 /* one playlist load (its own thread): plays as soon as the first page is in, the rest is added while it plays; a newer
    load (load_gen) stops it. The saved song is looked for in every page until found. */
@@ -273,7 +292,7 @@ const StationList *st=station_of(source_id(load,"v"));   /* a GTA station keeps 
  {std::lock_guard<std::mutex> lock(mutex_);if(load_gen.load()!=mine)return;
  if(restoring)saved_track_.clear();
  loading_=false;
- if(!ok){error_=error;state_=L("No se pudo cargar la playlist","Could not load the playlist");}
+ if(!ok){error_=error;state_=L("No se pudo cargar la playlist","Could not load the playlist");if(net_error(error))net_probe();}
  yt::log::line("playlist %s: %zu songs, name \"%s\"%s",load.c_str(),queue_.size(),name_.c_str(),ok?"":" (failed)");
  if(load==pl_try_url_){pl_try_url_.clear();
   if(ok)pl_skips_=0;
@@ -286,6 +305,7 @@ const StationList *st=station_of(source_id(load,"v"));   /* a GTA station keeps 
    settings.json was deleted (issue #13). After 8 in a row it stops with the error, so a dead connection doesn't spin. */
 static int fails_;
 static void skip_or_stop(size_t idx,unsigned epoch,const std::string&why,const char*state){
+ if(net_error(why))net_probe();
  std::lock_guard<std::mutex> lock(mutex_);if(generation.load()!=epoch||stopped_)return;
  error_=why;
  if(queue_.size()>1&&++fails_<8){index_=step_locked(idx,1);generation++;yt::log::line("song %zu can't be played (%s): skipped",idx,why.c_str());save_locked();}
@@ -318,10 +338,12 @@ static void player(){
   unsigned long long skip=0;
   Track next;{std::lock_guard<std::mutex> lock(mutex_);if(generation.load()!=epoch)continue;title_=song.track.title;state_=L("Reproduciendo","Playing");next=queue_[step_locked(idx,1)];
    if(!resume_id_.empty()&&resume_id_==track.id){skip=resume_frames_;resume_id_.clear();resume_frames_=0;}   /* only for that song: a load in progress may start the old queue for a moment */
-   play_frames_=skip;fails_=0;length_s_=song.length_s;
+   play_frames_=skip;fails_=0;length_s_=song.length_s;net_={};
    if(history_.empty()||history_.front().id!=song.track.id){history_.insert(history_.begin(),song.track);if(history_.size()>50)history_.pop_back();}
    save_locked();}
   if(notify_&&!station_of(song.track.id)){std::string m="♪ "+song.track.title+(song.track.artist.empty()?"":" · "+song.track.artist);radio_notify(m.c_str());}
+  /* vi-ytm 2.1: Last.fm gets the song (not a podcast's episode, not a long video such as a mix or a full album) */
+  if(!station_of(song.track.id)){bool pod;{std::lock_guard<std::mutex> lock(mutex_);pod=podcast_;}if(!pod&&song.length_s<20*60)lastfm_track(song.track.artist,song.track.title,(unsigned)song.length_s);else lastfm_track("","",0);}
   if(skip)yt::log::line("resuming %s at %llu s",track.id.c_str(),skip/48000);
   if(!(ahead.valid()&&ahead_id==next.id)&&next.id!=song.track.id){   /* already on its way (a jump inside a station restarts this one) */
    if(ahead.valid()){ahead_cancel->store(1);ahead.get();}
@@ -336,12 +358,13 @@ static void player(){
   /* a station's notification for the song it starts on (tuning in, R2 / L2, Next / Previous, shuffle inside the station:
      all restart the video at a song); later songs of the same video are notified as they come (below) */
   if(notify_&&sl){std::string m="♪ "+disp_title+(disp_artist.empty()?"":" · "+disp_artist);radio_notify(m.c_str());}
+  if(sl){if(live_k>=0)lastfm_track(disp_artist,disp_title,station_song_len(sl,live_k,song.length_s));else lastfm_track("","",0);}   /* a station: its song, not the DJ or the station itself */
   radio_track_title(disp_title.c_str(),disp_artist.c_str());
   double seeked=0;double start_s=skip?(double)skip/48000:0;
   std::string error;bool done=decode_song(song,[&](const int16_t*pcm,size_t frames){
    size_t pos=0;if(skip&&seeked>0)skip=0;if(skip){size_t drop=skip<frames?(size_t)skip:frames;skip-=drop;pos=drop;}
    while(pos<frames){switch_due();if(generation.load()!=epoch)return false;bool pause,stop;int volume;{std::lock_guard<std::mutex> lock(mutex_);pause=paused_;stop=stopped_;volume=volume_;}if(stop)return false;if(pause){wait_ms(20);continue;}
-    int n=radio_pcm_push(pcm+pos*2,frames-pos);if(n>0){pos+=(size_t)n;unsigned long long pf=play_frames_.fetch_add((unsigned long long)n)+(unsigned long long)n;
+    int n=radio_pcm_push(pcm+pos*2,frames-pos);if(n>0){pos+=(size_t)n;unsigned long long pf=play_frames_.fetch_add((unsigned long long)n)+(unsigned long long)n;lastfm_played((unsigned)n);
      if(sl){int k=station_song_at(sl,(unsigned)(pf/48000));
       if(k!=live_k&&live_k>=0&&k==live_k+1){   /* a song of the station ended: with shuffle on, its random pick plays next */
        std::lock_guard<std::mutex> lock(mutex_);int sn=shuf_next_locked(sl);
@@ -350,7 +373,8 @@ static void player(){
        if(k>=0){disp_title=sl->songs[k].title;disp_artist=sl->songs[k].artist;}else{disp_title=sl->name;disp_artist=sl->game;}
        {std::lock_guard<std::mutex> lock(mutex_);live_title_=k>=0?disp_title:std::string();live_artist_=k>=0?disp_artist:std::string();if(k>=0)shuf_pick_locked(sl,k);}
        if(k>=0){yt::log::line("station %s: %s - %s",song.track.id.c_str(),disp_artist.c_str(),disp_title.c_str());
-        if(notify_){std::string m="♪ "+disp_title+(disp_artist.empty()?"":" · "+disp_artist);radio_notify(m.c_str());}}}}if(pf/480000!=(pf-(unsigned long long)n)/480000){std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch)save_locked();}radio_volume(volume);if(!switch_at_.load())radio_track_title(disp_title.c_str(),disp_artist.c_str());std::lock_guard<std::mutex> lock(mutex_);fails_=0;state_=L("Reproduciendo","Playing");}else{if(n<0){std::lock_guard<std::mutex> lock(mutex_);state_=L("Esperando radio del juego","Waiting for the game's radio");}wait_ms(5);}
+        if(notify_){std::string m="♪ "+disp_title+(disp_artist.empty()?"":" · "+disp_artist);radio_notify(m.c_str());}}
+       if(k>=0)lastfm_track(disp_artist,disp_title,station_song_len(sl,k,song.length_s));else lastfm_track("","",0);}}if(pf/480000!=(pf-(unsigned long long)n)/480000){std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch)save_locked();}radio_volume(volume);if(!switch_at_.load())radio_track_title(disp_title.c_str(),disp_artist.c_str());std::lock_guard<std::mutex> lock(mutex_);fails_=0;state_=L("Reproduciendo","Playing");}else{if(n<0){std::lock_guard<std::mutex> lock(mutex_);state_=L("Esperando radio del juego","Waiting for the game's radio");}wait_ms(5);}
    }return true;
   },error,start_s,&seeked);
   last_song=std::move(song);   /* kept for a jump inside it (R2 / L2 in a station, the page's timeline); dropped when the next song starts */
@@ -415,6 +439,8 @@ static void request(int fd){
  else if(path=="/api/playnext"){auto id=string_get(r,"id");if(source_id(id,"v").size()==11){play_next({id,string_get(r,"title").substr(0,200),string_get(r,"artist").substr(0,120)});valid=true;}}
  else if(path=="/api/account/login"){account_login();valid=true;}
  else if(path=="/api/account/logout"){account_logout();valid=true;}
+ else if(path=="/api/lastfm/login"){lastfm_login();valid=true;}
+ else if(path=="/api/lastfm/logout"){lastfm_logout();valid=true;}
  else if(path=="/api/action"){auto a=string_get(r,"action");int v=(int)yyjson_get_int(yyjson_obj_get(r,"value"));if(a=="next"||a=="prev"||a=="pause"||a=="resume"||a=="stop"||a=="play"||a=="seek"||a=="volume"||a=="shuffle"||a=="endless"||a=="notify"||a=="remove"||a=="up"||a=="down"||a=="stsong"){action(a,v);valid=true;}else if(a=="like"){like_current();valid=true;}}
  yyjson_doc_free(d);if(valid){if(path=="/api/load")radio_pcm_flush();reply(fd,200,"application/json","{\"ok\":true}");}else reply(fd,400,"text/plain",L("Solicitud no valida","Invalid request"));
 }
@@ -435,8 +461,8 @@ int main(){
   for(int i=0;i<50&&lock<0;i++){if(s>=0&&i%10==0)sendto(s,"quit",4,0,(sockaddr*)&a,sizeof a);wait_ms(100);lock=bind_socket(SOCK_DGRAM,9118,true);}
   if(s>=0)close(s);if(lock<0){radio_notify(L("Miami YTRadio: ya hay otra copia abierta y no se cerró (UDP 9118). Reinicia la PS5 y envíalo de nuevo.","Miami YTRadio: another copy is running and did not close (UDP 9118). Restart the PS5 and send it again."));return 1;}
  }int udp=-1,server=-1;for(int i=0;i<50&&(udp<0||server<0);i++){if(udp<0)udp=bind_socket(SOCK_DGRAM,9112,true);if(server<0)server=bind_socket(SOCK_STREAM,9201,false);if(udp<0||server<0)wait_ms(100);}if(udp<0||server<0){radio_notify(udp<0?L("Miami YTRadio: el puerto UDP 9112 está ocupado (¿otro payload?). Reinicia la PS5 y envíalo de nuevo.","Miami YTRadio: UDP port 9112 is busy (another payload?). Restart the PS5 and send it again."):L("Miami YTRadio: el puerto TCP 9201 está ocupado (¿otro payload?). Reinicia la PS5 y envíalo de nuevo.","Miami YTRadio: TCP port 9201 is busy (another payload?). Restart the PS5 and send it again."));return 2;}if(listen(server,8)){radio_notify(L("Miami YTRadio: no se pudo abrir el puerto 9201.","Miami YTRadio: could not open port 9201."));return 3;}
- mkdir(ROOT,0777);mkdir("/data/vi-ytm/radio",0777);yt::log::open("/data/vi-ytm/radio.log");curl_global_init(CURL_GLOBAL_DEFAULT);state_=L("Preparando radio","Getting the radio ready");load_settings();account_init("/data/vi-ytm/auth.json");
+ mkdir(ROOT,0777);mkdir("/data/vi-ytm/radio",0777);yt::log::open("/data/vi-ytm/radio.log");curl_global_init(CURL_GLOBAL_DEFAULT);state_=L("Preparando radio","Getting the radio ready");load_settings();account_init("/data/vi-ytm/auth.json");lastfm_init("/data/vi-ytm/lastfm.json");
  yt::log::line("Miami YTRadio: HTTP 9201, radio-only, native HTTPS and audio");
- pthread_t game;pthread_create(&game,nullptr,radio_game_run,nullptr);std::thread(player).detach();std::thread([]{wait_ms(20000);playlists_refresh();}).detach();   /* the account's playlists, for R2 / L2 held */if(access("/data/vi-ytm/icon-off.txt",F_OK)!=0)std::thread(icon_worker).detach();   /* vi-ytm 1.0.6: the wheel icon follows what plays (each picture keeps its own use count, so the game never frees it); icon-off.txt turns it off */std::thread(controls,udp).detach();std::thread(announce).detach();std::thread([]{home_app_install(9201);}).detach();
+ pthread_t game;pthread_create(&game,nullptr,radio_game_run,nullptr);std::thread(player).detach();std::thread([]{wait_ms(20000);playlists_refresh();}).detach();   /* the account's playlists, for R2 / L2 held */if(access("/data/vi-ytm/icon-off.txt",F_OK)!=0)std::thread(icon_worker).detach();   /* vi-ytm 1.0.6: the wheel icon follows what plays (each picture keeps its own use count, so the game never frees it); icon-off.txt turns it off */std::thread(controls,udp).detach();std::thread(announce).detach();std::thread([]{wait_ms(15000);net_probe();}).detach();   /* vi-ytm 2.1: a DNS block is told at start, before the first song fails */std::thread([]{home_app_install(9201);}).detach();
  for(;;){int client=accept(server,nullptr,nullptr);if(client>=0){request(client);close(client);}else wait_ms(50);}
 }

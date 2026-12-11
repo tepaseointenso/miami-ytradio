@@ -206,8 +206,27 @@ the song playing inside the station.
 | The station is missing, or the game crashes, when using other mods (frame generation, Patch Manager patches) | Update to Miami YTRadio **v1.0.5** or later and check the [compatibility table](#compatibility-with-other-mods-and-patches). |
 | The song changes when switching weapons | Update to **v1.0.5** or later: the buttons now only work on the radio wheel. |
 | The settings page doesn't open | Use the exact address from the notification, and make sure the phone or computer is on the same network as the PS5. |
-| "Could not play the song" | Try another song. If no song plays, YouTube may have changed something on their side. |
+| "Could not play the song" | Try another song. If no song plays, or the error says `resolve`, check your DNS first: see [Nothing plays: check your DNS](#nothing-plays-check-your-dns). Otherwise YouTube may have changed something on their side. |
 | Stations or names get mixed up | If you turned on the old live title (`live_label=1` in `/data/vi-ytm/radio/radio.txt`), set it to `live_label=0` and restart the game. It is no longer needed. |
+
+### Nothing plays: check your DNS
+
+If every song fails with "Could not play the song" and `resolve`, GTA stations too, the console can't find YouTube.
+Almost always a blocklist is the cause: the one used to block PSN and updates (nanoDNS on the console, Pi-hole,
+AdGuard Home, or your router's lists) is also catching YouTube's domains.
+
+The radio checks this by itself. If your DNS blocks YouTube, the settings page and a notification in the game name
+the blocked domains. To fix it, make sure none of these is blocked, by a rule of its own or by a wildcard:
+
+`youtube.com` · `googlevideo.com` · `ytimg.com` · `googleapis.com` · `ggpht.com`
+
+- **Pi-hole / AdGuard Home:** open the query log, filter by your PS5's address and play a song. If any of these
+  shows as blocked, add it to the allowlist.
+- **nanoDNS or another DNS on the console:** open its config or blocklist (for example `nanodns.ini`) and remove any
+  rule that covers them.
+- **Router blocklists:** the same check.
+
+You don't need to unblock Sony's servers: the radio only talks to YouTube (and Last.fm, if you connect it).
 
 Logs are in `/data/vi-ytm/payload.log` (game integration) and `/data/vi-ytm/radio.log` (YouTube and playback).
 When you report a problem in an issue, attach both files and say your firmware and which other mods or patches you use.

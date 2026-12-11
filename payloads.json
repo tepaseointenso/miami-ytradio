@@ -1,5 +1,6 @@
 {
   "name": "Miami YTRadio",
+  "icons_url": "icons.json",
   "payloads": [
     {
       "id": "miami-ytradio",
@@ -13,7 +14,8 @@
       "checksum": "a2334f35689a7ae4f393dec0be4d5382d4395b9f9a59c11e37ff852ed65dd0a9",
       "author": "tepaseointenso",
       "details_url": "https://raw.githubusercontent.com/tepaseointenso/miami-ytradio/main/README.md",
-      "source": "https://github.com/tepaseointenso/miami-ytradio"
+      "source": "https://github.com/tepaseointenso/miami-ytradio",
+      "icon_key": "miami-ytradio"
     }
   ]
 }

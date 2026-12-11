@@ -2454,7 +2454,7 @@ static int g_ic_wait_log; static int64_t g_ic_retry;
    image + texture through the same steps as the first one (1. to 3. below), and the wheel row's slot is pointed at it.
    Textures are kept per key (at most IC_MAX per game; never freed, the game owns them), so going back is a pointer
    write. radio_icon_set() hands a picture over from the player (any thread); ri_icon() takes it when no step runs. */
-#define IC_MAX 96
+#define IC_MAX 256                             /* vi-ytm 2.1: 96 -> 256 (64 KB each), for a cover per song */
 #define IC_PIN 0x100                          /* standing use count on each picture of ours (see ri_icon) */
 static struct { char key[96]; uint64_t tex; } g_icc[IC_MAX];
 static int g_icn, g_ic_have;                  /* cached textures; 1 = g_ic_tex is a good texture of ours */
@@ -2467,6 +2467,13 @@ void radio_icon_set(const char *key, const uint8_t *rgba) {   /* rgba 128x128x4,
     g_icp_def = !rgba; if (rgba) memcpy(g_icp_buf, rgba, sizeof g_icp_buf);
     g_icp = 1; pthread_mutex_unlock(&g_icp_m);
 }
+/* vi-ytm 2.1: for the player: is a texture made for this key in this game already, and how many more can be made
+   (each one stays for the whole game: see ic_pin) */
+int radio_icon_known(const char *key) {
+    for (int i = 0; i < g_icn; i++) if (!strcmp(g_icc[i].key, key)) return 1;
+    return 0;
+}
+int radio_icon_room(void) { return IC_MAX - g_icn; }
 static int ic_ours(uint64_t t) { for (int i = 0; i < g_icn; i++) if (g_icc[i].tex == t) return 1; return t && t == g_ic_tex; }
 static void ic_reset(void) { g_ic = 0; g_ic_tex = 0; g_ic_slot = 0; g_ic_orig = 0; g_ic_img = 0; g_icn = 0; g_ic_have = 0; g_ic_pix = 0; snprintf(g_ic_key, sizeof g_ic_key, "default"); }
 static void ic_cache(uint64_t tex) {

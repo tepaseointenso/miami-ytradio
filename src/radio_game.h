@@ -22,6 +22,9 @@ void radio_notify(const char *text);
 /* vi-ytm 1.0.6: the wheel icon of our station: a 128x128 RGBA picture under a key (made once per key and game), NULL =
    the default Miami YT icon */
 void radio_icon_set(const char *key,const unsigned char *rgba);
+/* vi-ytm 2.1: 1 = a texture for this key was made in this game already; how many more pictures can be made in this game */
+int radio_icon_known(const char *key);
+int radio_icon_room(void);
 #ifdef __cplusplus
 }
 #endif

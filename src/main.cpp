@@ -13,6 +13,7 @@
 #include "third_party/yyjson/yyjson.h"
 #include <curl/curl.h>
 #include <mutex>
+#include <deque>
 #include <map>
 #include <memory>
 #include <thread>
@@ -386,7 +387,9 @@ static std::mutex icm_;static std::map<std::string,std::vector<unsigned char>> i
 static bool icon_get(const std::string&key,const std::string&url,const std::string&alt,std::vector<unsigned char>&out,std::string&from){
  {std::lock_guard<std::mutex> l(icm_);auto it=icc_.find(key);if(it!=icc_.end()){out=it->second;from="kept";return true;}}
  from=url;if((url.empty()||!cover_from_url(url,out))&&(alt.empty()||!cover_from_url(from=alt,out)))return false;
- std::lock_guard<std::mutex> l(icm_);icc_[key]=out;return true;}
+ std::lock_guard<std::mutex> l(icm_);icc_[key]=out;
+ if(key.rfind("song:",0)==0){static std::deque<std::string> songs;songs.push_back(key);while(songs.size()>64){icc_.erase(songs.front());songs.pop_front();}}   /* vi-ytm 2.1: a cover per song, the last 64 kept */
+ return true;}
 static std::string pl_key(const std::string&id){return "pl:https://music.youtube.com/playlist?list="+id;}
 static std::string https_or_empty(const std::string&u){return u.rfind("https://",0)==0?u:std::string();}
 static void icon_prefetch(){
@@ -398,16 +401,24 @@ static void icon_prefetch(){
 static void icon_worker(){
  std::string last;bool pre=false;
  for(int tick=0;;tick++){wait_ms(100);
-  std::string key,url,alt;bool have_pls;
+  std::string key,url,alt,next_cover;bool have_pls;
   {std::lock_guard<std::mutex> lock(mutex_);have_pls=!pls_.empty();
    if(st_pick_>=0){const StationList&s=STATIONS[st_pick_];key=std::string("st:")+s.id;url=std::string("https://i.ytimg.com/vi/")+s.id+"/hqdefault.jpg";}
    else if(pl_pick_>=0&&(size_t)pl_pick_<pls_.size()){key=pl_key(pls_[pl_pick_].id);url=https_or_empty(pls_[pl_pick_].thumb);}
    else if(!pending_.empty()||(loading_&&!pl_try_url_.empty())){key="pl:"+(pending_.empty()?pl_try_url_:pending_)+(podcast_?"#podcast":"");url=cover_;}   /* chosen, still loading: not the old one back for a moment */
    else if(index_<queue_.size()&&station_of(queue_[index_].id)){key="st:"+queue_[index_].id;url="https://i.ytimg.com/vi/"+queue_[index_].id+"/hqdefault.jpg";}
+   /* vi-ytm 2.1: a playlist shows the cover of the song that plays, like the page (a podcast keeps its own cover). Every
+      picture stays in the game until it closes (vipatch.c, IC_MAX): when only a few are left, songs not shown yet take the
+      playlist's cover, so stations and playlists still get theirs */
+   else if(!podcast_&&index_<queue_.size()&&!queue_[index_].id.empty()&&(radio_icon_known(("song:"+queue_[index_].id).c_str())||radio_icon_room()>24)){
+    key="song:"+queue_[index_].id;url="https://i.ytimg.com/vi/"+queue_[index_].id+"/hqdefault.jpg";
+    if(!url_.empty())alt=cover_;
+    size_t nx=step_locked(index_,1);if(nx<queue_.size()&&nx!=index_&&!station_of(queue_[nx].id))next_cover=queue_[nx].id;}
    else if(!url_.empty()&&!queue_.empty()){key="pl:"+url_+(podcast_?"#podcast":"");url=cover_;alt="https://i.ytimg.com/vi/"+queue_[0].id+"/hqdefault.jpg";}
    else key="default";}
   if(!pre&&(have_pls||tick>600)){pre=true;std::thread(icon_prefetch).detach();}
   if(key==last)continue;last=key;
+  if(!next_cover.empty())std::thread([next_cover]{std::vector<unsigned char> px;std::string f;icon_get("song:"+next_cover,"https://i.ytimg.com/vi/"+next_cover+"/hqdefault.jpg","",px,f);}).detach();   /* the next song's cover ready ahead */
   if(key=="default"){radio_icon_set("default",nullptr);continue;}
   std::vector<unsigned char> rgba;std::string from;
   if(icon_get(key,url,alt,rgba,from)){radio_icon_set(key.c_str(),rgba.data());yt::log::line("icon: %s from %s",key.c_str(),from.c_str());}

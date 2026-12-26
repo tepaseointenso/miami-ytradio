@@ -13,6 +13,8 @@ following third-party work. Each keeps its own copyright and licence.
 | youtube-tv InnerTube client, from [ytps5](https://github.com/haasele/ytps5) | `vendor/yt` | BlackBearReloaded | GPL-3.0-or-later |
 | [yyjson](https://github.com/ibireme/yyjson) | `vendor/yt/third_party/yyjson` | YaoYuan | MIT (see its `LICENSE`) |
 | [QR Code generator](https://github.com/nayuki/QR-Code-generator) v1.8.0 (C) | `vendor/qrcodegen` | Project Nayuki | MIT |
+| [FruitBasket](https://github.com/hadobedo/FruitBasket) 0.3.8 SDK (the optional iFruit phone app is built with it) | `phone/FruitBasket` (submodule) | hadobedo | GPL-3.0 |
+| BC7 encoder from [FruityMusic](https://github.com/hadobedo/FruityMusic), adapted | `phone/art.c` | hadobedo | GPL-3.0-or-later |
 
 The FOV cave in `vendor/vipatch/asm` follows the method of
 [Kemerd / VIctory-NVIDIA-RT](https://github.com/Kemerd/VIctory-NVIDIA-RT) (GPL-3), as noted in VI-Patch. Miami YTRadio does

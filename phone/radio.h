@@ -28,6 +28,7 @@ struct radio_status {
     bool stopped;
     bool shuffle;
     bool has_track;
+    bool heard;               // a car or headphones in the game are tuned to the station
 };
 
 struct radio_queue_item {

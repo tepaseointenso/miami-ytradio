@@ -75,6 +75,13 @@ static void audio_watch(int64_t t){
  lg("audio now: players %u (was %u), under +%u, queued %u, %s, channels %u",rix[1],was_n,st.under-was_under,st.w-st.r,st.have?"playing":"silent",st.lastch);
  was_n=rix[1];was_under=st.under;lines++;next=t+1000;
 }
+/* vi-ytm 2.1: is someone hearing the station (a car or headphones tuned to it)? The game only runs its wave player then,
+   also while the radio is paused: its block count moves. Looked at once a second; the phone app's card follows it. */
+static int64_t heard_t;
+static void heard_tick(int64_t t){static uint32_t was;static int pid;struct stream_ring st;if(!ring_read(&st))return;
+ if(pid==g_pid&&st.hits!=was)__atomic_store_n(&heard_t,t,__ATOMIC_RELAXED);
+ pid=g_pid;was=st.hits;}
+int radio_heard(void){int64_t h=__atomic_load_n(&heard_t,__ATOMIC_RELAXED);return h&&now_ms()-h<2500;}
 static size_t radio_idle_take(const struct stream_ring *s,size_t frames){
  int64_t t=now_ms();
  if(s->r!=idle_r||!idle_seen){idle_r=s->r;idle_seen=t;idle_on=0;return 0;}
@@ -239,7 +246,7 @@ void *radio_game_run(void *unused){
    pthread_mutex_unlock(&radio_mutex);
   }
   int64_t slow=0,fast=0,icon_t=0;
-  while(find_game()==pid){pthread_mutex_lock(&radio_mutex);if(ready){int64_t t=now_ms();if(t>=slow){slow=t+1000;rc_tick();ring_guard();audio_diag(t);game_lang_tick();}if(t>=fast){fast=t+250;rc_fast();audio_watch(t);}rc_pad();if(name_ready&&g_rc_state==2&&g_ri==1){name_prefill();ri_label();ri_tt();lv_tick();if(t>=icon_t){icon_t=t+250;ri_icon();}ic_follow();}}pthread_mutex_unlock(&radio_mutex);usleep(50000);}
+  while(find_game()==pid){pthread_mutex_lock(&radio_mutex);if(ready){int64_t t=now_ms();if(t>=slow){slow=t+1000;rc_tick();ring_guard();audio_diag(t);heard_tick(t);game_lang_tick();}if(t>=fast){fast=t+250;rc_fast();audio_watch(t);}rc_pad();if(name_ready&&g_rc_state==2&&g_ri==1){name_prefill();ri_label();ri_tt();lv_tick();if(t>=icon_t){icon_t=t+250;ri_icon();}ic_follow();}}pthread_mutex_unlock(&radio_mutex);usleep(50000);}
   pthread_mutex_lock(&radio_mutex);radio_attached=0;g_game=0;g_pid=-1;g_own=0;g_cr3=0;g_proc=0;pthread_mutex_unlock(&radio_mutex);   /* vi-ytm 1.0.5: never walk the closed game's page tables */
  }
  return NULL;

@@ -3,7 +3,7 @@ A dark music player in the style of today's streaming apps: a big cover, the tit
 bar, round transport keys with a white play button, chips and tiles. English, and Spanish as the variant (app.c picks
 it from the radio's language: phone_variant).
 
-Pages: 0 Now playing, 1 Queue, 2 Explore, 3 Settings. Values, set by app.c:
+Pages: 0 Now playing, 1 Queue, 2 Explore, 3 Settings, 4 a playlist's songs (opened from Explore). Values, set by app.c:
   INT(0) milliseconds played, INT(1) the song's length in ms (the home card's bar and the times),
   INT(2) bits: 0 playing (the card's button), 1 shuffle, 2 endless radio, 3 song notices, 4 a song is loaded,
          5..7 Explore's lit button (app.c LIB_* + 1), 8 Explore shows cover tiles (playlists, suggestions, podcasts,
@@ -24,11 +24,12 @@ sys.path.insert(0, str(ROOT / 'FruitBasket/sdk/layout'))
 
 from phonekit import App, look
 from phonekit.ui import (
-    ROW_FOCUS_NONE, bind_map, CENTER, FILL, INT, NAV2, PAGE, TEXT, LP, ITEM, LIST_FOCUS, ROW, V, adjustable, bind_if, icon_map, merge, S, _set_bool, bind, bind_alpha, bind_meter, bind_text, event, focus_binding,
-    focusable, image, label, list_view, marquee, meter, nav, page_link, panel, rect, row_nav, selectable, stack, switch,
+    FPAGE,
+    CENTER, FILL, INT, NAV2, PAGE, TEXT, LP, ITEM, LIST_FOCUS, ROW, V, adjustable, bind_if, icon_map, merge, S, _set_bool, bind, bind_alpha, bind_meter, bind_text, event, focus_binding,
+    focus_event, focusable, image, label, list_view, marquee, meter, nav, page_link, panel, rect, row_nav, selectable, stack, switch,
 )
 
-PLAYER, QUEUE, LIBRARY, SETTINGS = range(4)
+PLAYER, QUEUE, LIBRARY, SETTINGS, PLAYLIST = range(5)   # (PLAYLIST: opened from Explore, Circle goes back to it)
 ES = False                                    # the Spanish variant is being built
 def tr(en, es): return es if ES else en
 
@@ -55,6 +56,7 @@ app = App(
     game='01.002.001',
     title=' ', header_style='WIDGET_HEADER_TEXT', header_color=INK, header_text_color=INK, header_bg=BG,
     background=BG, credits_color=GRAY, footer_height=TAB_H, tab_hotkey=4,
+    parents={PLAYLIST: LIBRARY}, focus_first=('BTN_PLAY_ALL',),   # (a playlist opens on Play)
 )
 COVER = app.picture(str(ROOT.parent / 'assets/app-icon0.png'), 256, tex=ART, slot='cover')
 
@@ -97,9 +99,9 @@ def pic(kind): return app.picture(glyph(kind), 128, fit=True)
 ROWS = 9                                      # cover slots: the queue's rows, Explore's list, its 3 x 3 grid of covers
 ROW_PICS = [app.picture(glyph('note'), 128, fit=True, slot='row%d' % i) for i in range(ROWS)]   # a note until the cover comes
 QUEUE_ROWS, LIST_ROWS = 9, 7                   # rows on screen: the queue's, Explore's song list's (the last slot: the playlist's cover)
-# INT(4) bits: 0 the radio answers, 1 a picked song plays after the current one (Settings), 2 Explore shows a playlist's songs
+# INT(4) bits: 0 the radio answers, 1 a picked song plays after the current one (Settings)
 FLAGS = INT(4)
-ENABLED, ADDNEXT, DETAIL = 1, 2, 4
+ENABLED, ADDNEXT = 1, 2
 def fbits(b, on=True): return {v: 100 for v in range(8) if bool(v & b) == on}
 RING_ON = 16   # app.c: a grid tile's icon + 16 = the selected tile (its white ring; FLAGS above 7 misbehaves, PS5 2026-12-16)
 
@@ -122,7 +124,8 @@ def header():
                      LP(64, 46, ha='HALIGN_LEFT', va='VALIGN_CENTER', m=(X, 0, 0, 0)))
         return [logo, label('TXT_Title', 'Miami YT Music', 'WIDGET_HEADER_TEXT',
                             LP(ha='HALIGN_LEFT', va='VALIGN_CENTER', m=(X + 82, 0, 0, 0)), color=INK, size=46)]
-    title = {QUEUE: tr('Up next', 'A continuación'), LIBRARY: tr('Explore', 'Explorar'), SETTINGS: tr('Settings', 'Ajustes')}[n]
+    title = {QUEUE: tr('Up next', 'A continuación'), LIBRARY: tr('Explore', 'Explorar'), SETTINGS: tr('Settings', 'Ajustes'),
+             PLAYLIST: tr('Explore', 'Explorar')}[n]
     return [label('TXT_Title', title, 'WIDGET_HEADER_TEXT', LP(ha='HALIGN_LEFT', va='VALIGN_CENTER', m=(X, 0, 0, 0)),
                   color=INK, size=52)]
 
@@ -157,9 +160,9 @@ def footer():
             return [icon,
                     label('TXT_Tab', name, 'WIDGET_SUBHEADER_TEXT', LP(ha='HALIGN_CENTER', va='VALIGN_BOTTOM', m=(0, 0, 0, 8)),
                           color=c, size=28)]
-        on = panel('PAN_On', face(True), FILL(), binding=bind_alpha(PAGE(), {i: 100}, default=0))
+        on = panel('PAN_On', face(True), FILL(), binding=bind_alpha(PAGE(), {i: 100, PLAYLIST: 100} if i == LIBRARY else {i: 100}, default=0))
         items.append(panel('TAB_%d' % i, [rect('RECT_Hilite', color=HILITE, radius=28, lp=FILL(m=(16, 6, 16, 6)),
-                                               binding=focus_binding())] + face(False) + [on], LP(w, TAB_H), page_link(i)))
+                                               binding=focus_binding())] + face(False) + [on], LP(w, TAB_H), page_link(i)[:2] + [OFF_ROWS()]))
     bar = stack('STACK_Tabs', items, LP(ha='HALIGN_CENTER'), horizontal=True, padding=0, behaviors=[row_nav(restore=True)])
     return [panel('PAN_TabBar', [rect('RECT_TabBg', color=BG, lp=FILL()), rect('RECT_TabTop', color=HILITE, lp=LP(h=3)), bar],
                   LP(h=TAB_H, va='VALIGN_BOTTOM'))]
@@ -169,6 +172,9 @@ app.footer_items = footer
 
 
 # ---- pieces ----
+# The selector on something that is not a list row or a tile: app.c then takes no row's Cross. The game leaves the tiles
+# phone_list_focus moved the selector away from half focused: Cross anywhere, on any page, pressed them too (PS5 2026-12-26)
+def OFF_ROWS(): return focus_event('OFF_ROWS')
 def round_btn(ev, d, content, bg=None, adjust=False):
     """A round key: a gray disc while it has focus, an optional disc of colour bg behind the content."""
     k = [rect('RECT_Hi', color=HILITE, radius=d // 2, lp=FILL(), binding=focus_binding())]
@@ -210,7 +216,7 @@ def pill(ev, text_, w, h=64, kind=None, size=26, light=False):
         on = lambda: bind_alpha(STATE, lit(kind), default=0)
         k += [rect('RECT_PillOn', color=INK, radius=h // 2 - 6, lp=FILL(m=(6, 6, 6, 6)), binding=on()),
               label('TXT_PillOn', text_, 'WIDGET_SUBHEADER_TEXT', CENTER(), color=BG, size=size, binding=on())]
-    return panel('BTN_' + ev, k, LP(w, h, va='VALIGN_CENTER'), [focusable(), selectable(event(ev))])
+    return panel('BTN_' + ev, k, LP(w, h, va='VALIGN_CENTER'), [focusable(), selectable(event(ev)), OFF_ROWS()])
 def heading(name, text_=' ', binding=None, top=28, size=40, color=INK):
     return label(name, text_, 'WIDGET_HEADER_TEXT', LP(CW, ha='HALIGN_LEFT', m=(X, top, 0, 8)), color=color, size=size,
                  binding=binding, behaviors=[marquee()])
@@ -318,19 +324,31 @@ def library():
         rect('RECT_Bar', color=CARD, radius=SH // 2 - 6, lp=FILL(m=(6, 6, 6, 6)))] + lens + [
         label('TXT_Search', tr('Search songs or paste a link', 'Busca canciones o pega un enlace'), 'WIDGET_SUBHEADER_TEXT',
               LP(ha='HALIGN_LEFT', va='VALIGN_CENTER', m=(96, 0, 24, 0)), color=GRAY, size=30, ellipsis=True)],
-        LP(CW, SH), [focusable(), selectable(event('SEARCH'))])
+        LP(CW, SH), [focusable(), selectable(event('SEARCH')), OFF_ROWS()])
     # app.c LIB_*: 0 suggestions, 1 playlists, 2 search, 3 podcasts, 4 recent, 5 GTA stations
     W5 = (CW - 4 * 8) // 5
     pills = stack('ROW_Pills', [
         pill('HOME', tr('For you', 'Para ti'), W5, kind=0), pill('PLAYLISTS', 'Playlists', W5, kind=1),
         pill('PODCASTS', 'Podcasts', W5, kind=3), pill('HISTORY', tr('Recent', 'Recientes'), W5, kind=4),
         pill('STATIONS', 'GTA', W5, kind=5)], LP(ha='HALIGN_CENTER'), horizontal=True, padding=8, behaviors=[row_nav()])
+    # (no Visible binding on this block: the SDK puts the selector on a page's first button only if it can't be hidden.
+    # With one, the selector stayed on the page before, unseen, and Cross pressed that page's button, PS5 2026-12-26)
     browse = stack('STACK_Browse', [
         stack('STACK_SearchBar', [search], LP(ha='HALIGN_CENTER', m=(0, 8, 0, 0)), padding=0, behaviors=[nav(None)]),
         stack('STACK_PillRow', [pills], LP(ha='HALIGN_CENTER', m=(0, 14, 0, 0)), padding=0, behaviors=[nav(None)]),
         stack('STACK_LibHead', [list_head('LibraryHead', 6, size=30, top=14)], LP(), padding=0)],
-        LP(), padding=0, binding=bind_if('Visible', FLAGS, DETAIL, op='LESS'))
-    # a playlist's own page: back, its cover, name and size, play all / shuffle
+        LP(), padding=0)
+    return stack('STACK_Library', [
+        browse,
+        stack('STACK_LibraryList', [songs(tr('Pick a button above to see music here', 'Elige un botón de arriba para ver música aquí'), LIST_ROWS)],
+              LP(m=(0, 8, 0, 0)), padding=0, binding=bind_if('Visible', STATE, TILES, op='LESS')),
+        cover_grid(),
+    ], LP(), padding=0)
+
+
+# ---- a playlist (or podcast): back, its cover, name and size, play all / shuffle, its songs ----
+@app.page(PLAYLIST)
+def playlist():
     CV = 232
     info = stack('STACK_PlInfo', [
         label('TXT_PlName', ' ', 'WIDGET_HEADER_TEXT', LP(CW - CV - 28, ha='HALIGN_LEFT'), color=INK, size=38, ellipsis=True,
@@ -347,21 +365,19 @@ def library():
         stack('ROW_PlHead', [panel('PAN_PlCover', [rect('RECT_PlCoverBg', color=CARD, radius=16, lp=FILL()),
                                                    image('IMG_PlCover', ROW_PICS[NGRID - 1], FILL())], LP(CV, CV)), info],
               LP(CW, ha='HALIGN_CENTER', m=(0, 14, 0, 0)), horizontal=True, padding=28)],
-        LP(), padding=0, binding=bind_if('Visible', FLAGS, DETAIL, op='GREATER_EQUAL'))
-    _set_bool(detail, 'Visible', False)
-    return stack('STACK_Library', [
-        browse, detail,
-        stack('STACK_LibraryList', [songs(tr('Pick a button above to see music here', 'Elige un botón de arriba para ver música aquí'), LIST_ROWS)],
-              LP(m=(0, 8, 0, 0)), padding=0, binding=bind_if('Visible', STATE, TILES, op='LESS')),
-        cover_grid(),
+        LP(), padding=0)
+    return stack('STACK_PlaylistPage', [
+        detail,
+        stack('STACK_PlaylistSongs', [songs(' ', LIST_ROWS)], LP(m=(0, 8, 0, 0)), padding=0),
     ], LP(), padding=0)
 def cover_grid():
     """Explore's covers, 3 x 3 (YouTube Music's grid): the list's rows 0..8 as square tiles, the title and the second
-    line under each. Same rows, events and focus as the list (list_view's), so app.c fills them the same way; Down on
-    the last line (Up on the first) moves the grid a line. Shown while STATE's TILES bit is set, the list while not.
+    line under each. Same rows as the list (list_view's), so app.c fills them the same way. The selector goes from
+    line to line, as down a list; Left / Right (EV_TILE) move app.c's ring along the line. Down on the last line (Up on
+    the first) moves the grid a line. Shown while STATE's TILES bit is set, the list while not.
     The GTA stations: a line per game (the header names the game of the selected line); Left / Right move along the
     game's stations, Down / Up past the edge go to the next / previous game."""
-    G = 16
+    G, RW = 16, 12                               # between tiles, the selected tile's ring
     TS = (CW - (NCOLS - 1) * G) // NCOLS
     lines = []
     for r in range(NGRID // NCOLS):
@@ -375,28 +391,27 @@ def cover_grid():
                       binding=bind_if('Visible', icon, RING_ON + 1, op='GREATER_EQUAL'))
             _set_bool(hi, 'Visible', False)
             kids = [hi,
-                    rect('RECT_TileBg', color=CARD, radius=14, lp=LP(TS - 16, TS - 16, ha='HALIGN_CENTER', m=(0, 8, 0, 0))),
-                    image('IMG_Cover', ROW_PICS[0], LP(TS - 16, TS - 16, ha='HALIGN_CENTER', m=(0, 8, 0, 0)), binding=b),
+                    rect('RECT_TileBg', color=CARD, radius=14, lp=LP(TS - 2 * RW, TS - 2 * RW, ha='HALIGN_CENTER', m=(0, RW, 0, 0))),
+                    image('IMG_Cover', ROW_PICS[0], LP(TS - 2 * RW, TS - 2 * RW, ha='HALIGN_CENTER', m=(0, RW, 0, 0)), binding=b),
                     label('TXT_TileTitle', ' ', 'WIDGET_SUBHEADER_TEXT', LP(TS - 20, ha='HALIGN_LEFT', m=(10, TS - 2, 0, 0)), color=INK,
                           size=27, binding=bind_text(title), ellipsis=True),
                     label('TXT_TileSub', ' ', 'WIDGET_SUBHEADER_TEXT', LP(TS - 20, ha='HALIGN_LEFT', m=(10, TS + 34, 0, 0)), color=GRAY,
                           size=23, binding=bind_text(sub), ellipsis=True)]
-            beh = [focusable(), selectable('PHONE_ROW_%d' % i),
-                   ITEM('uiFocusedScriptEventBehavior', V('Name', 'focus'), V('EventChannel', 'CELLPHONE'), V('HashParameter', 'PHONE_ROWF_%d' % i))]
-            p = panel('TILE_R%d' % i, kids, LP(TS, TS + 72), beh, binding=bind_if('Visible', icon, 0, op='GREATER'))
+            p = panel('TILE_R%d' % i, kids, LP(TS, TS + 72), binding=bind_if('Visible', icon, 0, op='GREATER'))
             _set_bool(p, 'Visible', False); out.append(p)
-        # phone_list_focus(0, i) puts the selector on tile i: the grid picks the line (i / 3), the line the tile (i % 3)
-        lf = ITEM('uiSetFocusOnNavigableBehavior', V('Name', 'lineFocus'))
-        tiles = stack('LINE_Tiles%d' % r, out, LP(ha='HALIGN_LEFT'), horizontal=True, padding=G, behaviors=[row_nav(restore=True), lf],
-                      binding=bind_map('BehaviorSet.Behaviors.lineFocus.FocusIndex', LIST_FOCUS(),
-                                       {r * NCOLS + c: c for c in range(NCOLS)}, default=ROW_FOCUS_NONE))
-        lines.append(tiles)   # (nothing else in the line: a label in a navigable takes the selector, PS5 2026-12-16)
-    sf = ITEM('uiSetFocusOnNavigableBehavior', V('Name', 'listFocus'))
-    # nav() (RAYCAST, by position): it reaches the lines, which are navigables. nav(None) only steps through direct
-    # focusables, so with lines as children the selector skipped the whole grid (PS5 2026-12-16)
-    grid = stack('LIST_Tiles', lines, LP(CW, ha='HALIGN_CENTER', m=(0, 4, 0, 0)), padding=6, behaviors=[nav(), sf],
-                 binding=bind_map('BehaviorSet.Behaviors.listFocus.FocusIndex', LIST_FOCUS(), {i: i // NCOLS for i in range(NGRID)},
-                                  default=ROW_FOCUS_NONE))
+        # one button a line, Left / Right as on the volume bar: tiles as buttons in lines (navigables in a navigable) lost
+        # the selector or their column, whatever the flags (five layouts tried on the PS5, 2026-12-26). Still there, and in
+        # list_view too: the first Down into a list the selector was never in lands on no row, the next one does
+        beh = [focusable(), selectable('PHONE_ROW_%d' % r), adjustable(event('TILE')),
+               ITEM('uiFocusedScriptEventBehavior', V('Name', 'focus'), V('EventChannel', 'CELLPHONE'), V('HashParameter', 'PHONE_ROWF_%d' % r))]
+        # (Left / Right only on this page: a line the selector left hidden would keep them on every other page)
+        line = panel('LINE_Tiles%d' % r, [stack('ROW_Tiles%d' % r, out, LP(ha='HALIGN_LEFT'), horizontal=True, padding=G)], LP(CW, TS + 72), beh,
+                     binding=merge(bind_if('Visible', ROW(r * NCOLS, 'icon'), 0, op='GREATER'),
+                                   bind_if('BehaviorSet.Behaviors.adjust.Enabled', FPAGE(), LIBRARY)))
+        _set_bool(line, 'Visible', False); lines.append(line)
+    grid = stack('LIST_Tiles', lines, LP(CW, ha='HALIGN_CENTER', m=(0, 4, 0, 0)), padding=6,
+                 behaviors=[nav(None), ITEM('uiSetFocusOnNavigableBehavior', V('Name', 'listFocus'))],
+                 binding=bind('BehaviorSet.Behaviors.listFocus.FocusIndex', LIST_FOCUS()))
     return stack('STACK_Tiles', [grid], LP(), padding=0, binding=bind_if('Visible', STATE, TILES, op='GREATER_EQUAL'))
 
 

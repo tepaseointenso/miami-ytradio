@@ -11,6 +11,9 @@ Notas internas para quien quiera entender, compilar o adaptar el payload. El uso
 | `src/web_ui.h` | La página de configuración (HTML, CSS y JS en un solo archivo, en español e inglés). |
 | `src/homeapp.cpp` | App de la pantalla de inicio (`VYTM00001`) y la página con el QR (`/app`). |
 | `src/account.cpp` | Sesión de YouTube y páginas de la cuenta (playlists, «Música que me gusta», mixes). |
+| `src/phoneapp.cpp` | Instala la app del teléfono iFruit en FruitBasket, si está en la consola. |
+| `phone` | La app del teléfono iFruit (opcional), hecha con el SDK de FruitBasket (`phone/FruitBasket`, submódulo). |
+| `src/netcheck.cpp` | Comprueba si el DNS bloquea los dominios de YouTube. |
 | `src/source.cpp` | Lectura de playlists, búsqueda y descarga del audio. |
 | `src/decode.cpp` | FFmpeg → PCM estéreo de 16 bits a 48 kHz. |
 | `src/radio_game.c` | Integración con el juego: incluye `vendor/vipatch/vipatch.c`. |

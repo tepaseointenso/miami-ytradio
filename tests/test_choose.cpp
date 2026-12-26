@@ -19,7 +19,7 @@ bool decode_audio(int64_t,const ByteReader&,const PcmSink&,std::string&,double,d
 int64_t remote_size(Remote&){return 0;}int remote_read(Remote&,int64_t,uint8_t*,int){return -1;}
 NetCheck net_check(){return {};}
 extern "C"{int radio_pcm_push(const int16_t*,size_t n){{std::lock_guard<std::mutex> l(tm_);playing_=title_;}wait_ms(5);return (int)n;}
-void radio_pcm_flush(void){}void radio_volume(int){}void radio_volume_shown(int){}void radio_shuffle_shown(int){}void radio_notify(const char*){}
+void radio_pcm_flush(void){}void radio_volume(int){}int radio_heard(void){return 0;}void radio_volume_shown(int){}void radio_shuffle_shown(int){}void radio_notify(const char*){}
 void radio_station_name(const char*){}void radio_track_title(const char*,const char*){}void radio_track_preview(const char*,const char*){}
 volatile int ui_game_es=0;}
 static double until(const char*what,int ms){auto t=steady_ms();while(steady_ms()-t<ms){{std::lock_guard<std::mutex> l(tm_);if(playing_==what)return (double)(steady_ms()-t);}wait_ms(5);}return -1;}
@@ -31,4 +31,8 @@ int main(){
  double b=until("fast",3000);printf("chosen again with the next one still loading: %.0f ms\n",b);bad+=b<0;
  for(int i=0;i<30;i++){action("play",i%2?3:2);wait_ms(30);}action("play",1);{std::lock_guard<std::mutex> l(tm_);playing_.clear();}
  double c=until("fast",20000);printf("after 30 choices in a second: %.0f ms, fetches at once at most %d\n",c,peak_.load());bad+=c<0||peak_>kFetchMax;
+ /* a song still loading after a GTA station: its own times (none yet), not the station's */
+ {std::lock_guard<std::mutex> l(mutex_);play_frames_=5972ull*48000;length_s_=16959;}
+ action("play",0);wait_ms(200);{std::lock_guard<std::mutex> l(mutex_);bool ok=pos_s_locked()==0&&len_s_locked()==0;printf("times while the next one loads: %u / %u\n",pos_s_locked(),len_s_locked());bad+=!ok;}
+ action("play",1);wait_ms(700);{std::lock_guard<std::mutex> l(mutex_);bool ok=play_id_=="fast"&&pos_s_locked()<60;printf("times once it plays: %u\n",pos_s_locked());bad+=!ok;}
  puts(bad?"FAILED":"choose: all passed");fflush(stdout);_exit(bad);}

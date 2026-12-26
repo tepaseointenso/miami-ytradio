@@ -18,12 +18,12 @@ enum command { NONE, PREVIOUS, NEXT, TOGGLE, VOLUME_DOWN, VOLUME_UP, SHUFFLE, LI
                QUEUE_TRACK, STATION_SONG, Q_UP, Q_DOWN, Q_REMOVE, ENDLESS, NOTIFY, LOGIN, LOGOUT,
                LIBRARY_LOAD, LIBRARY_PLAY, LOAD_URL, PLAYLIST_PLAY };
 enum { VOLUME_STEP = 5 };
-enum { PAGE_PLAYER, PAGE_QUEUE, PAGE_LIBRARY, PAGE_SETTINGS };
+enum { PAGE_PLAYER, PAGE_QUEUE, PAGE_LIBRARY, PAGE_SETTINGS, PAGE_PLAYLIST };
 enum { INPUT_SEARCH = 1, INPUT_PODCASTS = 2 };
 
 // ---- shared with the worker (lock) ----
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t work = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t work = PTHREAD_COND_INITIALIZER, songs_work = PTHREAD_COND_INITIALIZER;   // (songs_work: songs_worker's)
 static struct radio_status last;
 static struct radio_queue last_queue;
 static bool online, refresh, busy, command_failed, queue_ready;
@@ -34,7 +34,7 @@ static enum radio_library_kind library_kind = LIB_HOME, library_shown = LIB_HOME
 // button lit (LIB_*)
 static int queue_view = -1, scroll_pending, library_chip = LIB_HOME;
 static struct radio_library library;
-static bool library_ready, library_loading, add_next;
+static bool library_ready, library_loading, library_want, add_next;   // (want: a load waiting for the command running, app_tick)
 static struct radio_library_item chosen;
 // the playlist view (Explore): its playlist, its songs (asked for with songs_want), the first one on screen, the one
 // with the selector; a song to start it at (PLAYLIST_PLAY: "" = its first) and the order (-1: as it is)
@@ -46,6 +46,14 @@ static char play_track[160];
 // GTA stations: a line of covers per game; the first game on screen and, per game, its first station on screen
 #define MAX_GAMES 16
 static int shelf_top, shelf_off[MAX_GAMES], last_tile = -1;
+// the covers' column: the selector only goes from line to line, Left / Right move this (EV_TILE; layout.py's cover_grid)
+static int tile_col;
+// the selector's way back after phone_list_focus: from this row, until when. The game can report a row twice for one
+// press ("list row 1 focused" x 2): the second one moved the list again
+static int moved_from = -1;
+static double moved_until;
+static double app_left = -1e9;   // when the app's screen went away (the card stays a while)
+#define CARD_STAYS_S 60
 static char query[601], url_input[601];
 static unsigned char cover_bc7[65536];
 static unsigned cover_version, cover_sent;
@@ -75,6 +83,7 @@ static void thumb_keep(const char *key, bool none, const unsigned char *bc7) {  
 // ---- the app's own (the phone thread) ----
 static bool worker_ready;
 static double next_poll;
+static int row_now = -1;   // the row or tile the selector is on (-1: on a button)
 static int page_now, library_offset, library_cursor = -1, input_kind, queue_selected = -1, lang = -1, last_page_rows = -1;
 
 static bool g_es;
@@ -118,14 +127,12 @@ static void *radio_worker(void *unused) {
     unsigned cover_have = 0;
     pthread_mutex_lock(&lock);
     for (;;) {
-        while (!refresh && pending == NONE && !songs_want) pthread_cond_wait(&work, &lock);
+        while (!refresh && pending == NONE) pthread_cond_wait(&work, &lock);
         enum command command = pending;
-        bool want_songs = songs_want;
         struct radio_library_item playlist = detail_item;
         char track[160];
         snprintf(track, sizeof track, "%s", play_track);
         int order = play_shuffle;
-        songs_want = false;
         struct radio_status status = last;
         int index = pending_index, offset = queue_offset;
         char search[601], url[601];
@@ -153,8 +160,6 @@ static void *radio_worker(void *unused) {
         else if (command == PLAYLIST_PLAY) ok = radio_playlist_play(&playlist, track, order);
         else if (command == LOAD_URL) ok = radio_load_url(url);
         else if (command != NONE) ok = send_command(command, index, &status);
-        struct radio_library found = {0};
-        bool found_ok = want_songs && radio_playlist_get(playlist.id, &found);
         bool available = radio_status_get(&status, &queue, offset);
         bool new_cover = available && status.cover != cover_have;
         bool have_cover = new_cover && radio_cover_get(rgba);
@@ -166,16 +171,10 @@ static void *radio_worker(void *unused) {
             radio_library_free(&library);
             library = results;
             library_ready = ok;
-            library_loading = false;
+            library_loading = library_want;   // (another list was picked meanwhile: that one is next)
             if (kind == LIB_STATIONS && library_chip == LIB_HOME) library_chip = LIB_STATIONS;   // (the fallback: its button lit)
             library_shown = kind;
         }
-        if (want_songs && detail && !strcmp(detail_item.id, playlist.id)) {   // (still that playlist's view)
-            radio_library_free(&songs);
-            songs = found;
-            songs_ready = found_ok;
-            songs_loading = false;
-        } else radio_library_free(&found);
         online = available;
         if (available) {
             last = status;
@@ -184,6 +183,30 @@ static void *radio_worker(void *unused) {
         if (have_cover) { memcpy(cover_bc7, bc7, sizeof bc7); cover_version++; }
         if (command != NONE) { busy = false; command_failed = !ok; }
         if (command != NONE && command != LIBRARY_LOAD) refresh = true;   // what changed, shown at once
+    }
+    return NULL;
+}
+
+// A playlist's songs, on a thread of their own: a long one takes the radio half a minute, and on radio_worker the player
+// stood still meanwhile (the song before, "Preparing audio") and no button worked (PS5 2026-12-26)
+static void *songs_worker(void *unused) {
+    (void)unused;
+    pthread_mutex_lock(&lock);
+    for (;;) {
+        while (!songs_want) pthread_cond_wait(&songs_work, &lock);
+        songs_want = false;
+        char id[sizeof detail_item.id];
+        snprintf(id, sizeof id, "%s", detail_item.id);
+        pthread_mutex_unlock(&lock);
+        struct radio_library found = {0};
+        bool ok = radio_playlist_get(id, &found);
+        pthread_mutex_lock(&lock);
+        if (detail && !strcmp(detail_item.id, id)) {   // (still that playlist's view, or opened again meanwhile)
+            radio_library_free(&songs);
+            songs = found;
+            songs_ready = ok;
+            songs_loading = songs_want = false;
+        } else radio_library_free(&found);
     }
     return NULL;
 }
@@ -287,7 +310,7 @@ static void position(char *line, size_t size, int cursor, int total) {
 // time when it moves), songs as a list; the GTA stations as a line per game
 static bool tiles_kind(enum radio_library_kind k) { return k == LIB_HOME || k == LIB_PLAYLISTS || k == LIB_PODCASTS || k == LIB_STATIONS; }
 enum { LIST_ROWS = 7, COLS = 3, GRID = 9 };   // (layout.py: LIST_ROWS, NCOLS, NGRID)
-static bool grid_shown(void) { return page_now == PAGE_LIBRARY && !detail && tiles_kind(library_shown); }   // (lock held)
+static bool grid_shown(void) { return page_now == PAGE_LIBRARY && tiles_kind(library_shown); }   // (lock held)
 static bool shelves_shown(void) { return grid_shown() && library_shown == LIB_STATIONS && library_ready; }
 // the games in the station list (in order): their first station and how many (lock held)
 static int games(int first[MAX_GAMES], int count[MAX_GAMES]) {
@@ -319,7 +342,7 @@ static void render(void) {
     if (cover_sent != cover_version && phone_picture(PIC_COVER, cover_bc7, sizeof cover_bc7) == 0) cover_sent = cover_version;
     char line[512];
     int rows = 0, tiles = grid_shown();
-    if (page_now == PAGE_LIBRARY && detail) {   // a playlist's songs
+    if (page_now == PAGE_PLAYLIST) {               // a playlist's songs
         int total = songs_ready ? songs.count : 0;
         if (songs_offset > total - LIST_ROWS) songs_offset = total > LIST_ROWS ? total - LIST_ROWS : 0;
         rows = total - songs_offset > LIST_ROWS ? LIST_ROWS : total - songs_offset;
@@ -417,13 +440,13 @@ static void render(void) {
                                : tr("Cross plays it · or pick one to move it", "X lo pone · o elige uno para moverlo"));
     }
     if (page_now == PAGE_SETTINGS) thumb_set(0, "qr", NULL);   // (the first row's picture, not on this page)
-    int flags = (online && !busy ? 1 : 0) | (add_next ? 2 : 0) | (detail && page_now == PAGE_LIBRARY ? 4 : 0);
+    int flags = (online && !busy ? 1 : 0) | (add_next ? 2 : 0);
     for (int i = 0; i < RADIO_QUEUE_ROWS; i++)
         if (thumb_sent[i] != thumb_version[i] &&
             phone_picture(ROW_PIC[i], thumb_plain[i] ? NULL : thumb_bc7[i], 16384) == 0)   // (NULL: its own picture again)
             thumb_sent[i] = thumb_version[i];
     pthread_mutex_unlock(&lock);
-    if (page_now == PAGE_QUEUE || page_now == PAGE_LIBRARY) {
+    if (page_now == PAGE_QUEUE || page_now == PAGE_LIBRARY || page_now == PAGE_PLAYLIST) {
         if (rows != last_page_rows) phone_list_count(0, rows);
         last_page_rows = rows;
     }
@@ -470,14 +493,17 @@ static void render(void) {
     }
 
     bool track = available && status.has_track;
-    phone_card_show(track && !status.stopped);
-    phone_card_hotkey(track);
+    // the home screen's card: while the station is heard (a car, headphones) or the app was just used, not on every phone
+    // opened on foot as if something played
+    bool card = track && !status.stopped && (status.heard || phone_shown() == 1 || phone_now() - app_left < CARD_STAYS_S);
+    phone_card_show(card);
+    phone_card_hotkey(card);
     phone_int(0, pos * 1000);                     // (milliseconds: the page shows them as m:ss)
     phone_int(1, duration * 1000);
     phone_int(2, (track && !status.paused && !status.stopped ? 1 : 0) | (available && status.shuffle ? 2 : 0) |
                  (available && status.endless ? 4 : 0) | (available && status.notify ? 8 : 0) | (track ? 16 : 0) |
                  (chip + 1) << 5 | (tiles ? 256 : 0));   // bits 5..7: Explore's lit button (LIB_* + 1); 8: its tiles
-    phone_int(4, flags);                          // bits: 1 the radio answers, 2 "Play next", 4 a playlist's view (int 3 is the SDK's)
+    phone_int(4, flags);                          // bits: 1 the radio answers, 2 "Play next" (int 3 is the SDK's)
     phone_int(5, RADIO_VOLUME_MAX);               // the volume bar: int 6 of int 5
     phone_int(6, available ? status.volume : 0);
 }
@@ -486,30 +512,80 @@ void app_init(void) {
     pthread_t thread;
     worker_ready = pthread_create(&thread, NULL, radio_worker, NULL) == 0;
     if (worker_ready) pthread_detach(thread);
+    if (worker_ready && pthread_create(&thread, NULL, songs_worker, NULL) == 0) pthread_detach(thread);
     if (worker_ready && pthread_create(&thread, NULL, thumb_worker, NULL) == 0) pthread_detach(thread);
     else phone_log("could not start the radio worker");
     add_next = phone_pref_int("addnext", 0) != 0;   // (Settings: "Play next")
     render();
 }
 
+static void library_start(void);
 void app_tick(double now) {
     if (!worker_ready) return;
+    library_start();
     if (now >= next_poll) {
         pthread_mutex_lock(&lock);
         if (!busy) wake();
         pthread_mutex_unlock(&lock);
-        next_poll = now + (phone_shown() == 0 ? 5.0 : 1.0);
+        next_poll = now + (phone_shown() == 0 ? 2.0 : 1.0);
     }
     render();
 }
 
+// Explore's load, once the command running is done (a song just picked in the queue takes a moment: Explore opened then
+// stayed empty, PS5 2026-12-26)
+static void library_start(void) {
+    pthread_mutex_lock(&lock);
+    if (library_want && !busy) {
+        library_want = false;
+        pending = LIBRARY_LOAD; pending_index = 0; busy = true; command_failed = false;
+        pthread_cond_signal(&work);
+    }
+    pthread_mutex_unlock(&lock);
+}
 static void library_load(enum radio_library_kind kind) {
     pthread_mutex_lock(&lock);
-    bool go = !busy;
-    if (go) { library_kind = kind; library_chip = kind; library_ready = false; library_loading = true; library_offset = 0; library_cursor = -1;
-              detail = false; shelf_top = 0; memset(shelf_off, 0, sizeof shelf_off); last_tile = -1; }
+    library_kind = kind; library_chip = kind; library_ready = false; library_loading = true; library_offset = 0; library_cursor = -1;
+    detail = false; shelf_top = 0; memset(shelf_off, 0, sizeof shelf_off); last_tile = -1; tile_col = 0;
+    library_want = true;
     pthread_mutex_unlock(&lock);
-    if (go) submit(LIBRARY_LOAD, 0);
+    library_start();
+}
+
+// The covers' selector to a tile (lock held, library_ready): from another line it keeps its column and an edge line with
+// more past it moves the grid; along a line of GTA stations an edge with more past it moves that game's stations. It may
+// end on another tile than asked: last_tile
+static void tile_to(int tile) {
+    int r = tile / COLS, c = tile % COLS;
+    bool along = last_tile >= 0 && last_tile / COLS == r;
+    if (shelves_shown()) {
+        int first[MAX_GAMES], count[MAX_GAMES], n = games(first, count), g = shelf_top + r;
+        if (along && g < n) {
+            if (c == COLS - 1 && shelf_off[g] + COLS < count[g]) { shelf_off[g]++; c--; }
+            else if (c == 0 && shelf_off[g] > 0) { shelf_off[g]--; c++; }
+            tile_col = c;
+        } else {
+            if (r == 2 && shelf_top + 3 < n) { shelf_top++; r = 1; }
+            else if (r == 0 && shelf_top > 0) { shelf_top--; r = 1; }
+            g = shelf_top + r;
+            if (g < n) {                          // not on an edge with more stations past it: Left / Right couldn't go on
+                if (c == COLS - 1 && shelf_off[g] + COLS < count[g]) c = 1;
+                if (c == 0 && shelf_off[g] > 0) c = 1;
+                if (c >= count[g]) c = count[g] - 1;
+            }
+        }
+        last_tile = r * COLS + c;
+        library_cursor = shelf_item(last_tile);
+    } else {
+        if (along) tile_col = c;
+        else if (r == 2 && library_offset + GRID < library.count) { library_offset += COLS; r = 1; }
+        else if (r == 0 && library_offset > 0) { library_offset -= COLS; r = 1; }
+        int end = library.count - library_offset - 1;
+        last_tile = r * COLS + c;
+        if (last_tile > end) last_tile = end;     // (a short last line)
+        library_cursor = library_offset + last_tile;
+    }
+    row_now = last_tile;
 }
 
 void app_event(int ev) {
@@ -518,13 +594,16 @@ void app_event(int ev) {
     if (ev == PHONE_EV_CARD_NEXT) ev = EV_NEXT;
 
     if (ev == PHONE_EV_SHOWN) { next_poll = 0; return; }
-    if (ev >= PHONE_EV_PAGE(0) && ev <= PHONE_EV_PAGE(PAGE_SETTINGS)) {
+    if (ev == PHONE_EV_HIDDEN) { app_left = phone_now(); return; }
+    if (ev >= PHONE_EV_PAGE(0) && ev <= PHONE_EV_PAGE(PAGE_PLAYLIST)) {
         page_now = ev - PHONE_EV_PAGE(0);
         last_page_rows = -1;
         pthread_mutex_lock(&lock);
         if (page_now == PAGE_QUEUE) { queue_offset = -1; queue_ready = false; queue_selected = -1; queue_view = -1; scroll_pending = 0; wake(); }
         bool first = page_now == PAGE_LIBRARY && !library_ready && !library_loading && library_kind == LIB_HOME;
         library_cursor = -1;
+        row_now = last_tile = moved_from = -1;    // (the selector starts on a button: no tile keeps its ring)
+        if (page_now != PAGE_PLAYLIST) detail = false;
         pthread_mutex_unlock(&lock);
         if (first) library_load(LIB_HOME);   // Explore opens on the suggestions
         next_poll = 0;
@@ -532,6 +611,20 @@ void app_event(int ev) {
     }
     if (PHONE_EV_IS_ROW_FOCUS(ev)) {   // the selector on an edge row (tile): the list (grid) moves, the selector back
         int row = PHONE_EV_ROW_OF(ev), focus = -1;
+        if (row == moved_from && phone_now() < moved_until) return;   // the same press again, the selector is on its way
+        moved_from = -1;
+        pthread_mutex_lock(&lock);
+        if (grid_shown()) {                       // a row is a line of covers
+            bool to = library_ready && row < GRID / COLS && !(last_tile >= 0 && last_tile / COLS == row);   // (else: back from phone_list_focus)
+            if (to) tile_to(row * COLS + tile_col);
+            int line = last_tile / COLS;
+            pthread_mutex_unlock(&lock);
+            if (!to) return;
+            if (line != row) { moved_from = row; moved_until = phone_now() + 0.4; phone_list_focus(0, line); }
+            render();
+            return;
+        }
+        pthread_mutex_unlock(&lock);
         pthread_mutex_lock(&lock);
         if (page_now == PAGE_QUEUE && queue_ready && queue_view >= 0) {
             const int LAST = RADIO_QUEUE_ROWS - 1;
@@ -542,43 +635,28 @@ void app_event(int ev) {
                 if (queue_view > last_queue.offset) { queue_view--; focus = 1; } else scroll_pending = -1;
             }
             queue_selected = queue_view + (focus >= 0 ? focus : row);
-        } else if (page_now == PAGE_LIBRARY && detail && songs_ready) {
+        } else if (page_now == PAGE_PLAYLIST && songs_ready) {
             const int LAST = LIST_ROWS - 1;
             if (row == LAST && songs_offset + LAST + 1 < songs.count) { songs_offset++; focus = LAST - 1; }
             else if (row == 0 && songs_offset > 0) { songs_offset--; focus = 1; }
             songs_cursor = songs_offset + (focus >= 0 ? focus : row);
-        } else if (shelves_shown() && row < GRID) {   // left / right: that game's stations; up / down: the games
-            int first[MAX_GAMES], count[MAX_GAMES], n = games(first, count), r = row / COLS, c = row % COLS, g = shelf_top + r;
-            bool across = last_tile >= 0 && last_tile / COLS == r;
-            if (g < n && across && c == COLS - 1 && shelf_off[g] + COLS < count[g]) { shelf_off[g]++; focus = row - 1; }
-            else if (g < n && across && c == 0 && shelf_off[g] > 0) { shelf_off[g]--; focus = row + 1; }
-            else if (!across && r == 2 && shelf_top + 3 < n) { shelf_top++; focus = row - COLS; }
-            else if (!across && r == 0 && shelf_top > 0) { shelf_top--; focus = row + COLS; }
-            last_tile = focus >= 0 ? focus : row;
-            int k = shelf_item(last_tile);
-            library_cursor = k;
-        } else if (page_now == PAGE_LIBRARY && library_ready && !detail) {
-            if (grid_shown()) {                   // a line at a time
-                if (row / COLS == 2 && library_offset + GRID < library.count) { library_offset += COLS; focus = row - COLS; }
-                else if (row / COLS == 0 && library_offset > 0) { library_offset -= COLS; focus = row + COLS; }
-                last_tile = focus >= 0 ? focus : row;
-            } else {
-                const int LAST = LIST_ROWS - 1;
-                if (row == LAST && library_offset + LAST + 1 < library.count) { library_offset++; focus = LAST - 1; }
-                else if (row == 0 && library_offset > 0) { library_offset--; focus = 1; }
-            }
+        } else if (page_now == PAGE_LIBRARY && library_ready) {
+            const int LAST = LIST_ROWS - 1;
+            if (row == LAST && library_offset + LAST + 1 < library.count) { library_offset++; focus = LAST - 1; }
+            else if (row == 0 && library_offset > 0) { library_offset--; focus = 1; }
             library_cursor = library_offset + (focus >= 0 ? focus : row);
         }
-        bool ring = page_now == PAGE_LIBRARY && !detail && grid_shown();   // the tile's ring follows the selector
+        row_now = focus >= 0 ? focus : row;
         pthread_mutex_unlock(&lock);
-        if (focus >= 0) phone_list_focus(0, focus);
-        if (focus >= 0 || ring) render();
+        if (focus >= 0) { moved_from = row; moved_until = phone_now() + 0.4; phone_list_focus(0, focus); render(); }
         return;
     }
     if (PHONE_EV_IS_ROW(ev)) {
         int row = PHONE_EV_ROW_OF(ev);
         pthread_mutex_lock(&lock);
-        if (page_now == PAGE_LIBRARY && detail) {   // a song of the playlist: the playlist from there
+        if (grid_shown()) row = last_tile >= 0 && row == last_tile / COLS ? last_tile : -1;   // (a line: its cover with the ring)
+        if (row < 0 || row != row_now) { pthread_mutex_unlock(&lock); return; }   // a row left half focused (layout.py OFF_ROWS)
+        if (page_now == PAGE_PLAYLIST) {   // a song of the playlist: the playlist from there
             int i = songs_offset + row;
             bool valid = songs_ready && i < songs.count;
             if (valid) { snprintf(play_track, sizeof play_track, "%s", songs.items[i].id); play_shuffle = -1; }
@@ -593,10 +671,10 @@ void app_event(int ev) {
             if (open) {                           // a playlist (podcast): its songs, the view at once, the list when it comes
                 detail_item = chosen; detail = true; songs_want = true; songs_loading = true; songs_ready = false;
                 radio_library_free(&songs); songs_offset = 0; songs_cursor = -1;
-                pthread_cond_signal(&work);
+                pthread_cond_signal(&songs_work);
             }
             pthread_mutex_unlock(&lock);
-            if (open) { phone_list_focus(0, 0); render(); }
+            if (open) phone_page(PAGE_PLAYLIST);
             else if (valid) submit(LIBRARY_PLAY, 0);
             return;
         }
@@ -655,6 +733,23 @@ void app_event(int ev) {
         pthread_mutex_unlock(&lock);
         phone_list_focus(0, 0);
         return;
+    case EV_OFF_ROWS: {                           // the selector left the rows for a button
+        bool ring = last_tile >= 0;
+        row_now = last_tile = moved_from = -1;
+        if (ring) render();
+        return;
+    }
+    case EV_TILE: case EV_TILE | PHONE_EV_LEFT: {   // Left / Right on a line of covers; at its ends the selector stays
+        int step = ev == EV_TILE ? 1 : -1;
+        pthread_mutex_lock(&lock);
+        int to = last_tile + step;
+        bool valid = grid_shown() && library_ready && last_tile >= 0 && to >= 0 && to / COLS == last_tile / COLS &&
+                     (shelves_shown() ? shelf_item(to) >= 0 : library_offset + to < library.count);
+        if (valid) tile_to(to);
+        pthread_mutex_unlock(&lock);
+        if (valid) render();
+        return;
+    }
     case EV_HOME: library_load(LIB_HOME); return;
     case EV_PLAYLISTS: library_load(LIB_PLAYLISTS); return;
     case EV_STATIONS: library_load(LIB_STATIONS); return;
@@ -664,16 +759,7 @@ void app_event(int ev) {
         phone_text_input(ev == EV_PODCASTS ? tr("Search podcasts", "Buscar podcasts")
                                            : tr("Search songs or paste a link", "Busca canciones o pega un enlace"), "", 250);
         return;
-    case EV_BACK: {                               // the playlist's view: back to the covers, where it was
-        pthread_mutex_lock(&lock);
-        detail = false;
-        radio_library_free(&songs); songs_ready = songs_loading = false;
-        int tile = library_cursor - library_offset;
-        pthread_mutex_unlock(&lock);
-        phone_list_focus(0, tile >= 0 && tile < GRID ? tile : 0);
-        render();
-        return;
-    }
+    case EV_BACK: phone_page(PAGE_LIBRARY); return;   // (Circle does the same: layout.py's parents)
     case EV_PLAY_ALL: case EV_SHUFFLE_ALL:
         pthread_mutex_lock(&lock);
         *play_track = 0; play_shuffle = ev == EV_SHUFFLE_ALL;

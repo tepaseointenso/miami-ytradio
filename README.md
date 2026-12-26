@@ -50,7 +50,7 @@ better sound quality.
 
 | | |
 |---|---|
-| 📻 **A station of its own** | The last station on the wheel, named after the playlist that is playing, and its icon is the cover of that playlist (or of the podcast, or the picture of the GTA station). Like the game's own stations, the wheel shows the song and the artist under the playlist name, plus the controls. |
+| 📻 **A station of its own** | The last station on the wheel, named after the playlist that is playing, and its icon is the cover of the song playing (or of the podcast, or the picture of the GTA station). Like the game's own stations, the wheel shows the song and the artist under the playlist name, plus the controls. |
 | 🔐 **Your YouTube account** *(optional)* | Sign in with a TV code, with no passwords or cookies. Your playlists, private ones and "Liked music" included, appear on the page. In the future it may also allow better sound quality. |
 | 🔎 **Song search** | Search for a song or an artist and tap it: it plays right away, then the radio carries on with your playlist. |
 | 🔗 **No account needed** | Everything works without signing in: search for songs, or paste a link to a public or unlisted playlist, or to a single song. |
@@ -63,6 +63,7 @@ better sound quality.
 | ♥ **Like** | Hold **□ Square** on the wheel, or tap the heart on the page, to add the song to your Liked Music (needs your account). |
 | 📋 **Queue and history** | The queue is always in view on the page (beside everything else on a computer, right after "Now playing" on a phone), with the song playing and the next one marked and a search box for long playlists. Move songs up or down, remove them, add a search result to play next, and see the last 50 songs played. |
 | 🔔 **Song notifications** *(optional)* | A console notification with each new song. |
+| 🤳 **iFruit phone app** *(optional)* | With [FruitBasket](https://github.com/hadobedo/FruitBasket) on the console, your character's phone gets a Miami YTRadio app: player, queue, search, playlists, podcasts and GTA stations, all with covers. See [the phone app](#play-and-control-miami-ytradio-from-the-ifruit-phone). |
 | 📱 **Home screen app** | A *Miami YTRadio* tile opens the console's browser with a QR code, so you can set it up from your phone in seconds. |
 | 🌐 **English and Spanish** | The page, notifications and wheel texts follow the game's language (the console's until you first open the radio wheel). |
 
@@ -73,7 +74,7 @@ better sound quality.
 | | |
 |---|---|
 | **Console** | A jailbroken PS5 with an ELF payload loader on port **9021** (for example elfldr) and **kstuff** loaded. It should work on most firmwares: see [Firmware](#firmware) below. ShadowMount or KrakenMount is **not** needed by the payload (only to start the game, if your copy runs from a mounted image). |
-| **Game** | **Miami Simulator, `PPSA38500`, version 01.002.001.** Other versions are not supported: the payload detects them and does nothing. |
+| **Game** | **Miami Simulator, `PPSA38500`, version 01.002.001.** Other versions are not supported, 01.003.001 included: the payload detects them and does nothing. |
 | **Network** | Internet access on the PS5. Your phone or computer must be on the **same network** as the console to open the settings page. |
 | **YouTube account** | **Not needed.** Without one you can use search, public or unlisted playlists, and song links. With one you also get your own playlists. |
 
@@ -109,6 +110,9 @@ with frame generation:
 | **First person** | ❔ Not confirmed | On my console this patch crashes the game by itself, even without Miami YTRadio, so I couldn't test them together. |
 | **Custom radio** (VI-Patch payload) | ❌ Don't combine | Miami YTRadio uses that same hidden station, so the two clash. |
 | **ps5-mvfg** (frame generation) | ✅ Works | Needs Miami YTRadio **v1.0.5** or later. Older versions could make the station disappear or the game crash. |
+| **FGNG** 1.0.0 (ps5-mvfg with its in-game menu) | ✅ Works | Needs Miami YTRadio **v2.1** or later: older versions showed the game's own song names on the wheel. |
+| **LeonidasMap** 0.9.45 | ✅ Works | Tested with v2.1, together with FGNG 1.0.0, loaded before and after starting the game. |
+| **FruitBasket** 0.3.8 (iFruit phone apps) | ✅ Works | Optional. Miami YTRadio **v2.1** or later adds its own app to the phone. Needs FruitBasket 0.2.9 or newer. |
 | **Weather fix** + **ps5-mvfg** together | ❌ Don't combine | These two clash with each other, even without Miami YTRadio (black screen or the console shuts down). If you use ps5-mvfg, turn off the Weather fix and use the *Dynamic weather* option in ps5-mvfg's own menu instead. |
 | All the others | ❔ Should work | Not tried in game yet, but none of them writes to the parts of the game Miami YTRadio changes. |
 
@@ -138,7 +142,8 @@ https://raw.githubusercontent.com/tepaseointenso/miami-ytradio/main/payloads.jso
 ```
 
 **Updating:** send the new version the same way. It replaces the running copy by itself: you don't need to restart
-the game, and the station is never duplicated. Saving your game first is still a good idea.
+the game, and the station is never duplicated. Save your game and put the iFruit phone away first. If you use FruitBasket,
+the safest way is to update with the game closed: sending a new version while playing has restarted the console a few times.
 
 ## How to use it
 
@@ -201,20 +206,20 @@ after FruitBasket starts. You can turn the app off or uninstall it in FruitBaske
 The home screen widget goes to the first app that asks for it: if FruityMusic is installed, turn it off in
 FruitBasket (Installed → FruityMusic, both the app and its radio) so the widget shows Miami YTRadio.
 
-Open **Miami YTRadio** from the app grid. It speaks English or Spanish, like the radio. Use L1/R1 to switch tabs:
+Open **Miami YTRadio** from the app grid. It speaks English or Spanish, like the radio. The tabs are at the bottom:
 
 - **Playing**: the cover, song and progress; back, play/pause and skip; shuffle, like and endless radio; Left/Right
-  on **Volume** to change it. The home screen card shows the song too, with its own buttons.
-- **Queue**: the songs with their covers, the one playing on top; scroll down through the whole list. Cross plays a
-  song (on a GTA station: jumps to that song). Pick one, then **Up**, **Down** or **Remove**; **Playing** goes back
-  to the song playing. The counter says which song you are on ("12 of 300").
-- **Explore**: opens on **For you**, playlists YouTube Music suggests (signed in or not). The buttons on top show
-  your playlists, song search, podcasts (with the PS5 keyboard), what you played recently, the GTA stations and a
-  YouTube link. Suggestions, playlists, podcasts and GTA stations show as a row of covers (move Left/Right to see
-  more); search and recent songs show as a list. **On pick** chooses whether a song plays now or after the current
-  one.
-- **Settings**: connect or disconnect your YouTube account (the code to type shows here), endless radio and song
-  notices.
+  on **Volume** to change it. The home screen card shows the song too, with its own buttons, while you hear the station
+  in a car or with headphones, or just after using the app.
+- **Queue**: the songs with their covers; scroll down through the whole list. Cross plays a song (on a GTA station:
+  jumps to that song). Pick one, then **Up**, **Down** or **Remove**; **Playing** goes back to the song playing. The
+  counter says which song you are on ("12 of 300").
+- **Explore**: opens on **For you**, playlists YouTube Music suggests (signed in or not). The search bar finds songs or
+  takes a YouTube link, and the buttons below it show your playlists, podcasts, what you played recently and the GTA
+  stations (one row per game). Move over the covers with the D-pad and scroll down for more. Cross opens a playlist
+  with its songs: **Play**, **Shuffle**, or pick the song to start from.
+- **Settings**: connect or disconnect your YouTube account (the code to type shows here), endless radio, song notices,
+  **Play picks next** (a song you pick plays after the current one) and the settings page's address with its QR code.
 
 The phone, the radio wheel and the web page control the same playback. The app only talks to the radio on the
 console; it never changes the game itself.
@@ -233,6 +238,7 @@ console; it never changes the game itself.
 | Nothing loads (search, playlists), or **Connect with YouTube** says "Could not get a code" | Your DNS blocklist is blocking YouTube or Google: see [Nothing loads, or "Could not get a code"](#nothing-loads-or-could-not-get-a-code-check-your-dns-blocklist). |
 | The station is not on the wheel | Check the game version (01.002.001). Get in a vehicle and open the wheel: the station is the **last** one. Send the payload again if needed. |
 | The station is missing, or the game crashes, when using other mods (frame generation, Patch Manager patches) | Update to Miami YTRadio **v1.0.5** or later and check the [compatibility table](#compatibility-with-other-mods-and-patches). |
+| A loud buzz or whistle instead of music, or the game closes at random | Update to **v2.1** or later. If it still happens, open an issue with both logs. |
 | The song changes when switching weapons | Update to **v1.0.5** or later: the buttons now only work on the radio wheel. |
 | The settings page doesn't open | Use the exact address from the notification, and make sure the phone or computer is on the same network as the PS5. |
 | "Could not play the song" | Try another song. If no song plays, or the error says `resolve`, check your DNS blocklist first: see [Nothing loads, or "Could not get a code"](#nothing-loads-or-could-not-get-a-code-check-your-dns-blocklist). Otherwise YouTube may have changed something on their side. |
@@ -285,13 +291,13 @@ When you report a problem in an issue, attach both files and say your firmware a
 - It depends on how YouTube works today. If YouTube changes its services, search or playback can stop working until
   the code is updated.
 - Only one game version is supported, because the payload uses that version's memory addresses.
+- In the iFruit app, the first *Down* into a list you have not opened yet may do nothing: press it again.
 - Long playlists load up to about 1,500 songs with an account (1,000 without one). Music starts with the first page.
 - YouTube Music artist mixes can't be loaded.
 - Live streams and videos longer than 20 minutes are left out of song search results (podcast episodes play whatever
   their length).
 - Without an account, a long podcast may load only about its 100 newest episodes (with one, hundreds). Podcasts that YouTube Music only takes from an
   outside feed (RSS) may not play.
-- After restarting the payload, the current song is kept, but it starts from the beginning.
 
 ## Building from source
 
@@ -342,6 +348,7 @@ Miami YTRadio stands on the work of others:
 
 - the **Custom radio** patch of [VI-Patch](https://github.com/ZiZc3/VI-Patch), by ZiZc3 and its contributors;
 - the YouTube client of [ytps5](https://github.com/haasele/ytps5), by BlackBearReloaded;
+- [FruitBasket](https://github.com/hadobedo/FruitBasket), by hadobedo, which makes the iFruit phone app possible;
 - the PS5 homebrew community's SDK and ports, and open-source libraries such as FFmpeg, curl, OpenSSL, yyjson and
   QR Code generator.
 

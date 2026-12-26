@@ -2,46 +2,57 @@
 
 ## v2.1
 
-- **An optional iFruit phone app.** Install the radio as before. If FruitBasket is on your console, the radio adds
-  the Miami YTRadio app to it by itself and keeps it up to date; without FruitBasket nothing changes. It is built for
-  FruitBasket 0.3.8 and needs 0.2.9 or newer.
-- **A new look for the phone app, like a real music player:** a big cover, a red progress bar with the times, a
-  round play button, shuffle and endless radio buttons that light up, colored tiles to explore music, song lists with
-  the song playing marked, and on/off switches in Settings.
-- **The phone app in English and Spanish**, following the radio's language.
-- **More on the phone:** your playlists, song and podcast search, GTA stations, recently played, YouTube links,
-  moving and removing queue songs, likes, endless radio, song notices and connecting your YouTube account.
-- **Lighter and steadier phone app.** It shows the radio's own cover and asks only for what is on screen, so it no
-  longer downloads anything itself. The home screen widget shows the song's cover,
-  and its progress bar and play button show the right state.
-- **Covers in every list** of the phone app: the queue, your playlists, search, podcasts and suggestions.
-- **Lists you scroll** instead of pages: go down the queue or any list and the next songs appear.
-- **Suggestions in Explore:** it opens on playlists YouTube Music recommends, and the buttons on top switch to your
-  playlists, search, podcasts, recent songs, GTA stations or a link.
-- **Explore shows covers in a row,** like YouTube Music: suggestions, playlists, podcasts and GTA stations appear as
-  big square covers you move through left and right. Search and recent songs stay as a list.
-- **More songs on screen in the queue:** eight at a time, using the whole screen.
-- **The GTA stations button lights up** when Explore opens on the stations.
-- **A clearer phone player:** a volume bar that matches the rest of the app, and no more 15-second skip buttons.
-- **The phone, the web page and the radio wheel control the same playback.**
+### 📱 A phone app for the iFruit phone (optional)
 
-### 🔧 Sound and other mods
+- **Miami YTRadio on your character's phone.** If [FruitBasket](https://github.com/hadobedo/FruitBasket) is on your
+  console, the radio adds the app to it by itself and keeps it up to date. Without FruitBasket nothing changes: it is
+  the same single file as always. Built for FruitBasket 0.3.8; needs 0.2.9 or newer.
+- 🎵 **A real music player:** big cover, progress bar with the times, previous / play / next, shuffle, endless radio, like
+  and a volume bar.
+- 🧭 **Explore, with covers:** suggestions from YouTube Music, your playlists, podcasts and what you played recently, plus
+  the GTA stations with one row per game. Scroll down and more appear. Open a playlist to see its songs, then play it,
+  shuffle it or start from any song.
+- 🔎 **Search, or paste a link,** with the console's keyboard.
+- 📋 **The queue, with covers.** Scroll through the whole list, play any song, move it up or down, or remove it.
+- ⚙️ **Settings:** connect your YouTube account, endless radio, song notices, choose whether a song you pick plays now or
+  next, and a QR code that opens the settings page on your phone.
+- 🏠 **A card on the phone's home screen** with the cover and buttons. It shows while you hear the station in a car or with
+  headphones, or just after using the app.
+- 🌐 **In English and Spanish**, like the radio. The phone, the web page and the radio wheel control the same playback.
 
-- 🔊 **No more loud buzz when music can't keep up.** With a slow connection or a busy game, the music now fades out for
-  a moment and fades back in, instead of turning into a harsh buzz or whistle. It also keeps more music ready.
-- 📻 **No more blown-out volume when the station plays in many places at once.** The music stays at the volume you chose.
-- 🏷️ **Song names next to other mods.** The name, artist and cover on the wheel can now be shown when another mod, such
-  as FGNG's settings menu, uses the same part of the game. Before, the radio gave up on them and the wheel showed the
-  game's own songs.
-- 🧩 **The radio finds room more easily** when a frame generation mod takes most of the free space it needs to start.
-- 🔁 **The radio tries again when another mod gets in its way at the start,** and tells you on screen if it can't start.
-  Before, it stayed silent for the whole game without saying why.
+### 📻 On the radio wheel
+
+- 🖼️ **The cover of the song playing.** With a playlist, the wheel shows each song's own cover instead of the playlist's.
+- 🏷️ **Song names next to other mods.** The name, artist and cover on the wheel now show when another mod, such as FGNG's
+  settings menu, uses the same part of the game. Before, the wheel showed the game's own songs.
+
+### 🔊 Sound
+
+- **No more loud buzz when music can't keep up.** With a slow connection or a busy game, the music fades out for a moment
+  and fades back in, instead of turning into a harsh buzz or whistle. It also keeps more music ready.
+- **No more blown-out volume when the station plays in many places at once.** It stays at the volume you chose.
+- **Other sounds of the game are left alone.** For a moment at the start, the radio could put its music on them.
+
+### 🛠️ Fixes
+
 - 💥 **Fixed a cause of random game crashes.** About one cover in eight could damage a bit of the game's memory when it
-  was put on the radio wheel, and the game could close a moment or some minutes later. More covers meant more risk.
+  was put on the radio wheel, and the game could close a moment or some minutes later.
 - 🛡️ **Safer reads of the game's memory.** The radio no longer reads the game's graphics memory in a way that could crash
   the whole console while the game loads. Thanks to FruitBasket 0.3.8 for finding it.
-- ⏭️ **Choosing a song no longer gets stuck.** When YouTube was slow to answer, a new choice waited for the previous
-  songs to finish loading. Now the song you choose starts loading right away.
+- 🧩 **Starts more easily next to other mods.** It finds room when a frame generation mod takes most of the free space,
+  tries again when another mod gets in its way, and tells you on screen if it can't start. Before, it stayed silent for
+  the whole game.
+- ⏭️ **Choosing a song no longer gets stuck.** When YouTube was slow, a new choice waited for the previous songs to finish
+  loading. Now the song you choose starts loading right away.
+- ⏱️ **The right times while a song loads.** The page no longer shows the times of what played before.
+- 🌐 **It tells you when your DNS blocks YouTube.** A notification and the settings page name the blocked domains, and the
+  page says what to check when the sign-in code, search, podcasts or playlists fail.
+- 🗂️ **Payload Manager shows the app's icon.**
+
+### ⚠️ Good to know
+
+- Only game version **01.002.001** is supported. 01.003.001 is not supported yet.
+- In the phone app, the first *Down* into a list you have not opened yet may do nothing: press it again.
 
 ## v2.0
 

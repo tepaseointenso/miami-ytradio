@@ -51,7 +51,7 @@ también una mejor calidad de sonido.
 
 | | |
 |---|---|
-| 📻 **Emisora propia** | La última de la rueda, con el nombre de la playlist que suena, y su icono es la portada de esa playlist (o del podcast, o la imagen de la emisora GTA). Como las emisoras del juego, la rueda muestra el tema y el artista bajo el nombre de la playlist, y los controles. |
+| 📻 **Emisora propia** | La última de la rueda, con el nombre de la playlist que suena, y su icono es la portada de la canción que suena (o del podcast, o la imagen de la emisora GTA). Como las emisoras del juego, la rueda muestra el tema y el artista bajo el nombre de la playlist, y los controles. |
 | 🔐 **Tu cuenta de YouTube** *(opcional)* | Inicio de sesión con código de TV, sin contraseñas ni cookies. Tus playlists, también las privadas y «Música que me gusta», aparecen en la página. En un futuro quizá permita también una mejor calidad de sonido. |
 | 🔎 **Búsqueda de canciones** | Busca una canción o un artista y tócala: suena al momento y después la radio sigue con tu playlist. |
 | 🔗 **Sin cuenta también** | Todo funciona sin iniciar sesión: busca canciones o pega el enlace de una playlist pública u oculta, o de una canción suelta. |
@@ -64,6 +64,7 @@ también una mejor calidad de sonido.
 | ♥ **Me gusta** | Mantén **□ Cuadrado** en la rueda, o toca el corazón en la página, para añadir la canción a tu «Música que me gusta» (necesita tu cuenta). |
 | 📋 **Cola e historial** | La cola siempre a la vista en la página (al lado de todo en el ordenador, justo después de «Sonando ahora» en el móvil), con la canción que suena y la siguiente marcadas y un buscador para playlists largas. Sube o baja canciones, quítalas, pon un resultado de búsqueda a continuación y mira las últimas 50 canciones que sonaron. |
 | 🔔 **Avisos de canción** *(opcional)* | Una notificación en la consola con cada canción nueva. |
+| 🤳 **App para el teléfono iFruit** *(opcional)* | Con [FruitBasket](https://github.com/hadobedo/FruitBasket) en la consola, el teléfono de tu personaje tiene una app de Miami YTRadio: reproductor, cola, búsqueda, playlists, podcasts y emisoras de GTA, todo con carátulas. Mira [la app del teléfono](#reproductor-y-controles-en-el-teléfono-ifruit). |
 | 📱 **App en la pantalla de inicio** | El icono *Miami YTRadio* abre el navegador de la consola con un código QR, para configurarla desde el móvil en segundos. |
 | 🌐 **Español e inglés** | La página, las notificaciones y los textos de la rueda siguen el idioma del juego (el de la consola hasta que abres la rueda de radio por primera vez). |
 
@@ -74,7 +75,7 @@ también una mejor calidad de sonido.
 | | |
 |---|---|
 | **Consola** | PS5 con jailbreak, un cargador de payloads ELF en el puerto **9021** (por ejemplo elfldr) y **kstuff** cargado. Debería funcionar en la mayoría de firmwares: mira [Firmware](#firmware) más abajo. El payload **no** necesita ShadowMount ni KrakenMount (solo para abrir el juego, si tu copia se ejecuta desde una imagen montada). |
-| **Juego** | **Miami Simulator, `PPSA38500`, versión 01.002.001.** Otras versiones no son compatibles: el payload las detecta y no hace nada. |
+| **Juego** | **Miami Simulator, `PPSA38500`, versión 01.002.001.** Otras versiones no son compatibles, tampoco la 01.003.001: el payload las detecta y no hace nada. |
 | **Red** | La PS5 con Internet. El móvil o el ordenador tienen que estar en la **misma red** que la consola para abrir la página. |
 | **Cuenta de YouTube** | **No hace falta.** Sin cuenta funcionan la búsqueda, las playlists públicas u ocultas y los enlaces de canciones. Con cuenta, además, tus propias playlists. |
 
@@ -110,6 +111,9 @@ versión 01.002.001 y con la generación de fotogramas:
 | **First person** | ❔ Sin confirmar | En mi consola este parche cierra el juego por sí solo, incluso sin Miami YTRadio, así que no pude probarlos juntos. |
 | **Custom radio** (payload de VI-Patch) | ❌ No combinar | Miami YTRadio usa esa misma emisora oculta y los dos chocan. |
 | **ps5-mvfg** (generación de fotogramas) | ✅ Funciona | Necesita Miami YTRadio **v1.0.5** o posterior. Con versiones anteriores la emisora podía no aparecer o el juego cerrarse. |
+| **FGNG** 1.0.0 (ps5-mvfg con su menú en el juego) | ✅ Funciona | Necesita Miami YTRadio **v2.1** o posterior: las versiones anteriores mostraban en la rueda los nombres de las canciones del juego. |
+| **LeonidasMap** 0.9.45 | ✅ Funciona | Probado con la v2.1, junto con FGNG 1.0.0, cargado antes y después de abrir el juego. |
+| **FruitBasket** 0.3.8 (apps del teléfono iFruit) | ✅ Funciona | Opcional. Miami YTRadio **v2.1** o posterior añade su propia app al teléfono. Necesita FruitBasket 0.2.9 o posterior. |
 | **Weather fix** + **ps5-mvfg** a la vez | ❌ No combinar | Estos dos chocan entre sí, incluso sin Miami YTRadio (pantalla negra o la consola se apaga). Si usas ps5-mvfg, desactiva el Weather fix y usa en su lugar la opción *Dynamic weather* del menú de ps5-mvfg. |
 | Todos los demás | ❔ Deberían funcionar | Todavía no se han probado en el juego, pero ninguno escribe en las partes del juego que modifica Miami YTRadio. |
 
@@ -139,7 +143,9 @@ https://raw.githubusercontent.com/tepaseointenso/miami-ytradio/main/payloads.jso
 ```
 
 **Para actualizar**, envía la versión nueva de la misma forma. Sustituye sola a la que está funcionando: no hace
-falta reiniciar el juego y la emisora nunca se duplica. Aun así, conviene guardar la partida antes.
+falta reiniciar el juego y la emisora nunca se duplica. Guarda la partida y cierra el teléfono iFruit antes. Si usas
+FruitBasket, lo más seguro es actualizar con el juego cerrado: enviar una versión nueva mientras juegas ha reiniciado la
+consola alguna vez.
 
 ## Cómo se usa
 
@@ -203,22 +209,21 @@ FruitBasket. Puedes apagar o desinstalar la app en FruitBasket; la radio la deja
 la primera app que lo pide: si tienes FruityMusic, apágalo en FruitBasket (Installed → FruityMusic, la app y su
 radio) para que el widget muestre Miami YTRadio.
 
-Abre **Miami YTRadio** desde la cuadrícula de apps. Habla español o inglés, igual que la radio. Cambia de pestaña con
-L1/R1:
+Abre **Miami YTRadio** desde la cuadrícula de apps. Habla español o inglés, igual que la radio. Las pestañas están abajo:
 
 - **Suena**: la carátula, el tema y su progreso; anterior, pausa/reanudar y siguiente; aleatorio, «me gusta» y radio
   sin fin; izquierda/derecha en **Volumen** para cambiarlo. La tarjeta de la pantalla de inicio también muestra el
-  tema, con sus botones.
-- **Cola**: los temas con su carátula, el que suena arriba; baja para recorrer la lista entera. X pone un tema (en
-  una emisora de GTA, salta a esa canción). Elige uno y usa **Subir**, **Bajar** o **Quitar**; **Actual** vuelve al
-  que suena. El contador dice en qué tema estás («12 de 300»).
-- **Explorar**: abre en **Para ti**, playlists que sugiere YouTube Music (con sesión o sin ella). Los botones de
-  arriba muestran tus playlists, buscar canciones, podcasts (con el teclado de la PS5), lo escuchado hace poco, las
-  emisoras de GTA y un enlace de YouTube. Las sugerencias, playlists, podcasts y emisoras de GTA se ven como una fila
-  de carátulas (izquierda/derecha para ver más); la búsqueda y lo reciente, como lista. **Al elegir** decide si un
-  tema suena ya o después del actual.
+  tema, con sus botones, mientras oyes la emisora en un coche o con audífonos, o justo después de usar la app.
+- **Cola**: los temas con su carátula; baja para recorrer la lista entera. X pone un tema (en una emisora de GTA, salta
+  a esa canción). Elige uno y usa **Subir**, **Bajar** o **Quitar**; **Actual** vuelve al que suena. El contador dice en
+  qué tema estás («12 de 300»).
+- **Explorar**: abre en **Para ti**, playlists que sugiere YouTube Music (con sesión o sin ella). La barra de búsqueda
+  encuentra canciones o acepta un enlace de YouTube, y los botones de debajo muestran tus playlists, podcasts, lo
+  escuchado hace poco y las emisoras de GTA (una fila por juego). Muévete por las carátulas con la cruceta y baja para
+  ver más. X abre una playlist con sus canciones: **Reproducir**, **Aleatorio** o elige por cuál empezar.
 - **Ajustes**: conectar o desconectar tu cuenta de YouTube (aquí sale el código que hay que escribir), la radio sin
-  fin y los avisos de canción.
+  fin, los avisos de canción, **Poner a continuación** (el tema que elijas suena después del actual) y la dirección de
+  la página de configuración con su código QR.
 
 El teléfono, la rueda de radio y la página web controlan la misma reproducción. La app solo habla con la radio dentro
 de la consola; nunca modifica el juego.
@@ -237,6 +242,7 @@ de la consola; nunca modifica el juego.
 | No carga nada (búsqueda, playlists), o **Conectar con YouTube** dice «No se pudo pedir el código» | Tu lista de bloqueo DNS está bloqueando YouTube o Google: mira [No carga nada, o «No se pudo pedir el código»](#no-carga-nada-o-no-se-pudo-pedir-el-código-revisa-tu-lista-de-bloqueo-dns). |
 | La emisora no aparece en la rueda | Comprueba la versión del juego (01.002.001). Sube a un vehículo y abre la rueda: la emisora es la **última**. Si hace falta, vuelve a enviar el payload. |
 | La emisora no aparece, o el juego se cierra, al usar otros mods (generación de fotogramas, parches del Patch Manager) | Actualiza a Miami YTRadio **v1.0.5** o posterior y revisa la [tabla de compatibilidad](#compatibilidad-con-otros-mods-y-parches). |
+| Un zumbido o pitido fuerte en vez de música, o el juego se cierra al azar | Actualiza a la **v2.1** o posterior. Si sigue pasando, abre un issue con los dos registros. |
 | La canción cambia al cambiar de arma | Actualiza a la **v1.0.5** o posterior: los botones ahora solo funcionan en la rueda de radio. |
 | La página no abre | Usa la dirección exacta de la notificación y comprueba que el móvil o el ordenador están en la misma red que la PS5. |
 | «No se pudo reproducir la canción» | Prueba con otra canción. Si no suena ninguna, o el error dice `resolve`, revisa primero tu lista de bloqueo DNS: mira [No carga nada, o «No se pudo pedir el código»](#no-carga-nada-o-no-se-pudo-pedir-el-código-revisa-tu-lista-de-bloqueo-dns). Si no es eso, puede que YouTube haya cambiado algo por su parte. |
@@ -294,6 +300,8 @@ parches usas.
 - Depende de cómo funciona YouTube hoy. Si YouTube cambia sus servicios, la búsqueda o la reproducción pueden dejar de
   funcionar hasta actualizar el código.
 - Solo es compatible con una versión del juego, porque usa las direcciones de memoria de esa versión.
+- En la app del iFruit, el primer *abajo* al entrar en una lista que aún no has abierto puede no hacer nada: púlsalo
+  otra vez.
 - De las playlists largas se cargan hasta unas 1500 canciones con cuenta (1000 sin ella). La música empieza con la
   primera página.
 - Los mixes de artista de YouTube Music no se pueden cargar.
@@ -301,7 +309,6 @@ parches usas.
   duren lo que duren).
 - Sin cuenta, de un podcast largo puede que solo se carguen unos 100 de sus episodios más recientes (con cuenta, cientos). Los podcasts que YouTube Music toma de
   una fuente externa (RSS) pueden no sonar.
-- Al reiniciar el payload se conserva la canción, pero empieza desde el principio.
 
 ## Compilar desde el código
 
@@ -353,6 +360,7 @@ Miami YTRadio se apoya en el trabajo de otras personas:
 
 - el parche **Custom radio** de [VI-Patch](https://github.com/ZiZc3/VI-Patch), de ZiZc3 y sus colaboradores;
 - el cliente de YouTube de [ytps5](https://github.com/haasele/ytps5), de BlackBearReloaded;
+- [FruitBasket](https://github.com/hadobedo/FruitBasket), de hadobedo, que hace posible la app del teléfono iFruit;
 - el SDK y las librerías de la comunidad homebrew de PS5, y librerías libres como FFmpeg, curl, OpenSSL, yyjson y
   QR Code generator.
 

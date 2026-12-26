@@ -149,6 +149,7 @@ bool radio_status_get(struct radio_status *status, struct radio_queue *page, int
         .notify = yyjson_get_bool(yyjson_obj_get(root, "notify")),
         .podcast = yyjson_get_bool(yyjson_obj_get(root, "podcast")),
         .has_track = yyjson_get_bool(yyjson_obj_get(root, "track")),
+        .heard = yyjson_get_bool(yyjson_obj_get(root, "heard")),
         .signed_in = yyjson_get_bool(yyjson_obj_get(account, "signed_in")),
         .cover = (unsigned)yyjson_get_uint(yyjson_obj_get(root, "cover")),
     };

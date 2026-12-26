@@ -1455,7 +1455,10 @@ static void radvol_tick(void) {
     lg("Radio Volume row: set %u (%u %%)%s", v, v * 10, run ? ", sent to the player" : ", player not running (radio.txt only)");
 }
 static long file_size(const char *p) { struct stat st; return stat(p, &st) ? 0 : (long)st.st_size; }
-static int rc_rd(uint64_t a, void *v, size_t n) { return kernel_proc_copyout(g_pid, (intptr_t)a, v, n); }
+static int rc_rd(uint64_t a, void *v, size_t n) {
+    if (gpu_range(a, n)) return phys_rw(a, v, n, 0);   /* vi-ytm 2.1: never through the debugger call (proc_copy.h) */
+    return kernel_proc_copyout(g_pid, (intptr_t)a, v, n);
+}
 /* vi-ytm 1.0.4: writes into the game go through the page tables (phys_rw: page by page, exactly n bytes); the SDK's
    kernel_proc_copyin only for a page the game has not touched yet (no physical page). Console 2026-12-04: proc copyin
    wrote past the length it was given (the ring's guard caught the next PCM frames right after the ring's end, the same

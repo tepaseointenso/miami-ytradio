@@ -194,7 +194,7 @@ the song playing inside the station.
 ### Play and control Miami YTRadio from the iFruit phone
 
 This is optional and needs nothing extra: install and send `miami-ytradio.elf` as always. If
-[FruitBasket 0.2.9](https://github.com/hadobedo/FruitBasket/releases/tag/v0.2.9) is on your console, the radio adds
+[FruitBasket](https://github.com/hadobedo/FruitBasket/releases/latest) 0.2.9 or newer is on your console, the radio adds
 the **Miami YTRadio** app to it by itself (and updates it with each new radio). Without FruitBasket nothing changes.
 If FruitBasket was already running, the app appears the next time you open the iFruit phone; otherwise it appears
 after FruitBasket starts. You can turn the app off or uninstall it in FruitBasket; the radio leaves it that way.

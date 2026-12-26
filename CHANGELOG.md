@@ -3,7 +3,8 @@
 ## v2.1
 
 - **An optional iFruit phone app.** Install the radio as before. If FruitBasket is on your console, the radio adds
-  the Miami YTRadio app to it by itself and keeps it up to date; without FruitBasket nothing changes.
+  the Miami YTRadio app to it by itself and keeps it up to date; without FruitBasket nothing changes. It is built for
+  FruitBasket 0.3.8 and needs 0.2.9 or newer.
 - **A new look for the phone app, like a real music player:** a big cover, a red progress bar with the times, a
   round play button, shuffle and endless radio buttons that light up, colored tiles to explore music, song lists with
   the song playing marked, and on/off switches in Settings.
@@ -37,6 +38,8 @@
   Before, it stayed silent for the whole game without saying why.
 - 💥 **Fixed a cause of random game crashes.** About one cover in eight could damage a bit of the game's memory when it
   was put on the radio wheel, and the game could close a moment or some minutes later. More covers meant more risk.
+- 🛡️ **Safer reads of the game's memory.** The radio no longer reads the game's graphics memory in a way that could crash
+  the whole console while the game loads. Thanks to FruitBasket 0.3.8 for finding it.
 - ⏭️ **Choosing a song no longer gets stuck.** When YouTube was slow to answer, a new choice waited for the previous
   songs to finish loading. Now the song you choose starts loading right away.
 

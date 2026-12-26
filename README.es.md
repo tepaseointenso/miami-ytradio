@@ -196,7 +196,7 @@ una emisora GTA abarca la canción que suena dentro de la emisora.
 ### Reproductor y controles en el teléfono iFruit
 
 Es opcional y no necesita nada más: instala y envía `miami-ytradio.elf` como siempre. Si tienes
-[FruitBasket 0.2.9](https://github.com/hadobedo/FruitBasket/releases/tag/v0.2.9) en la consola, la radio le añade
+[FruitBasket](https://github.com/hadobedo/FruitBasket/releases/latest) 0.2.9 o posterior en la consola, la radio le añade
 sola la app **Miami YTRadio** (y la actualiza con cada radio nueva). Sin FruitBasket no cambia nada. Si FruitBasket
 ya estaba en marcha, la app aparece la próxima vez que abras el teléfono iFruit; si no, aparece cuando arranque
 FruitBasket. Puedes apagar o desinstalar la app en FruitBasket; la radio la deja así. El widget de inicio es para

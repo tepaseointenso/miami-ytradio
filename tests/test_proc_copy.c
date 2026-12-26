@@ -6,13 +6,15 @@
 #include <stddef.h>
 #include <sys/types.h>
 static uint8_t game[0x40000];
+static int gpu_calls;   /* copies that reached the SDK in the game's GPU memory: must stay 0 */
+static int gpu(intptr_t va) { return (uint64_t)va >= 0x80000000000ull && (uint64_t)va < 0xF0000000000ull; }
 static int kernel_proc_copyin(pid_t p, void *s, intptr_t va, size_t n) {
-    (void)p; size_t o = 0;
+    (void)p; size_t o = 0; if (gpu(va)) { gpu_calls++; return 0; }
     do { size_t c = 0x1000 - ((va + o) & 0xfff); if (c > n) c = n; memcpy(game + va + o, (uint8_t *)s + o, c); o += c; } while (o < n);
     return 0;
 }
 static int kernel_proc_copyout(pid_t p, intptr_t va, void *d, size_t n) {
-    (void)p; size_t o = 0;
+    (void)p; size_t o = 0; if (gpu(va)) { gpu_calls++; return 0; }
     do { size_t c = 0x1000 - ((va + o) & 0xfff); if (c > n) c = n; memcpy((uint8_t *)d + o, game + va + o, c); o += c; } while (o < n);
     return 0;
 }
@@ -33,6 +35,13 @@ int main(void) {
         kernel_proc_copyout(1, (intptr_t)(0x4000 + a), back, 0x10000);
         bad += memcmp(back, src, 0x10000) != 0 || back[0x10000] != 0xAA;
     }
+    static const uint64_t in[] = {0x80000000000ull, 0x80461f2ab20ull, 0xEFFFFFFFFFFull}, out[] = {0x7FFFFFFFFF0ull, 0xF0000000000ull, 0x1117e6c000ull};
+    uint8_t b[32];
+    for (int i = 0; i < 3; i++) {
+        bad += !kernel_proc_copyin(1, b, (intptr_t)in[i], 8) || !kernel_proc_copyout(1, (intptr_t)in[i], b, 8);
+        bad += gpu_range(out[i], 16) != 0;
+    }
+    bad += !gpu_range(0x7FFFFFFFFF0ull, 17) || gpu_calls;
     printf("SDK alone: %d of 256 places write past the picture; page-safe: %d wrong\n", sdk_bad, bad);
     printf(bad || !sdk_bad ? "proc copy: FAILED\n" : "proc copy: all passed\n");
     return bad || !sdk_bad;

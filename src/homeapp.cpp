@@ -80,6 +80,18 @@ std::string qr_svg(const std::string &text) {
            "\" shape-rendering=\"crispEdges\"><rect width=\"100%\" height=\"100%\" fill=\"#fff\"/><path fill=\"#000\" d=\"" + p + "\"/></svg>";
 }
 
+std::vector<unsigned char> qr_rgba128(const std::string &text) {
+    uint8_t qr[qrcodegen_BUFFER_LEN_MAX], tmp[qrcodegen_BUFFER_LEN_MAX];
+    if (!qrcodegen_encodeText(text.c_str(), tmp, qr, qrcodegen_Ecc_MEDIUM, qrcodegen_VERSION_MIN, qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true)) return {};
+    int n = qrcodegen_getSize(qr), w = n + 8;
+    std::vector<unsigned char> px(128 * 128 * 4, 255);
+    for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) {
+        int mx = x * w / 128 - 4, my = y * w / 128 - 4;
+        if (mx >= 0 && my >= 0 && mx < n && my < n && qrcodegen_getModule(qr, mx, my)) { unsigned char *p = &px[(y * 128 + x) * 4]; p[0] = p[1] = p[2] = 0; }
+    }
+    return px;
+}
+
 // the page the tile opens (console browser, TV distance): QR + address, in the console's language
 std::string app_page(const std::string &ip, int port) {
     std::string url = ip.empty() ? std::string(L("http://IP-de-la-PS5:", "http://PS5-IP:")) + std::to_string(port) : "http://" + ip + ":" + std::to_string(port);

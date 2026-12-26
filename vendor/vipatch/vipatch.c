@@ -41,6 +41,7 @@
 #include <sys/mman.h>
 #include <ps5/kernel.h>
 #include <ps5/klog.h>
+#include "proc_copy.h"        /* vi-ytm 2.1: page-safe kernel_proc_copyin / copyout from here on */
 #include "colorfilter.h"   /* before patches.h: Color filter types (PR #105, SoftCastleCode) */
 #ifdef PRIVATE
 #include "patches_private.h"
@@ -390,11 +391,19 @@ static void pad_why(uint32_t va, uint32_t len, const char *what) {   /* the log 
     lg("Code padding: %s's usual place %x is taken (%s; bytes there: %s)", what, va, res ? "kept for ps5-mvfg / VI-Patch" : "in use, or other code within 32 B", hx);
 }
 /* a place for len bytes: pref if free, else the highest free one (16-aligned); 0 = no room */
-static uint32_t pad_alloc(uint32_t len, uint32_t pref, const char *what) {
+static uint32_t pad_alloc(uint32_t len, uint32_t pref, const char *what, int temp) {
     if (pref && pad_free(pref, len)) return pref;
     if (pref) pad_why(pref, len, what);
     for (uint32_t va = (PAD_HI - PAD_MARGIN - len) & ~15u; va >= PAD_LO + PAD_MARGIN; va -= 16)
         if (pad_free(va, len)) { lg("Code padding: %s at %x (%u B)", what, va, len); return va; }
+    /* vi-ytm 2.1: FGNG fills most of the padding. The own-block loader is there for a moment only (one-shot, wiped after),
+       so a place other mods might want later will do: only bytes in use now, and 16 B around them, are kept */
+    if (temp)
+        for (uint32_t va = (PAD_HI - 16 - len) & ~15u; va >= PAD_LO + 16; va -= 16) {
+            uint32_t x = va - 16;
+            while (x < va + len + 16 && !g_pad[x - PAD_LO]) x++;
+            if (x == va + len + 16) { lg("Code padding: %s at %x (%u B, for a moment)", what, va, len); return va; }
+        }
     lg("Code padding: no room for %s (%u B)", what, len);
     return 0;
 }
@@ -429,7 +438,7 @@ static int own_load(uint64_t base, uint64_t mm, uint32_t prot, uint64_t *res) {
        at OL_CAVE (an older version) counts as free there */
     uint32_t at = 0;
     if (!phys_rw(base + OL_CAVE, cur, (size_t)n, 0) && !memcmp(cur, cave, (size_t)n)) at = OL_CAVE;
-    else if (pad_scan(base) || !(at = pad_alloc((uint32_t)n, OL_CAVE, "own-block loader"))) { lg("Own block: no free place for the loader: radio off this launch"); return -1; }
+    else if (pad_scan(base) || !(at = pad_alloc((uint32_t)n, OL_CAVE, "own-block loader", 1))) { lg("Own block: no free place for the loader: radio off this launch"); return -1; }
     for (size_t i = 0; i < sizeof OL_REL; i++) { int32_t d; memcpy(&d, cave + OL_REL[i], 4); d -= (int32_t)(at - OL_CAVE); memcpy(cave + OL_REL[i], &d, 4); }
     if (memcmp(site, OL_ORIG, 7)) {
         /* vi-ytm 1.0.3: Gyro aim (Patch Manager) puts "jmp its cave; nop; nop" on this site, and its cave runs the
@@ -2676,7 +2685,7 @@ static void ri_icon(void) {
         for (int r = 0; r < 128; r++) {               /* pixels BEFORE the texture is made: the render thread copies them */
             memcpy(row, (g_ic_pix ? g_ic_pix : RI_ICON_RGBA) + r * 512, 512);
             if (bgra) for (int x = 0; x < 512; x += 4) { uint8_t t = row[x]; row[x] = row[x + 2]; row[x + 2] = t; }
-            if (kernel_proc_copyin(g_pid, row, (intptr_t)(d.data + (uint64_t)r * d.pitch), 512)) { lg("Radio icon: pixel write failed at row %d", r); return; }
+            if (game_wr(d.data + (uint64_t)r * d.pitch, row, 512)) { lg("Radio icon: pixel write failed at row %d", r); return; }
         }
         lg("Radio icon: our 128x128 picture in image %llx (data %llx pitch %llu%s)", (unsigned long long)img,
            (unsigned long long)d.data, (unsigned long long)d.pitch, bgra ? ", BGRA" : "");

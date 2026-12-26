@@ -1670,6 +1670,7 @@ struct InnerTube::Impl
     std::string client_name = kWebClientName;
     std::string client_version = kWebClientVersion;
     long timeout_s = 20;
+    std::function<bool()> cancelled;   // vi-ytm 2.1
     long status = 0;
     std::string error;
     // The signature timestamp of the player JS, cached by JS URL so each JS is
@@ -2001,6 +2002,11 @@ void InnerTube::set_access_token(std::string token)
     impl_->access_token = std::move(token);
 }
 
+void InnerTube::set_cancel(std::function<bool()> cancelled)
+{
+    impl_->cancelled = std::move(cancelled);
+}
+
 void InnerTube::set_first_answer(bool on)
 {
     impl_->first_answer = on;
@@ -2107,6 +2113,8 @@ bool InnerTube::player_variants(const std::string &video_id, std::vector<VideoIn
     const int start = impl_->first_answer && preferred.load() >= 0 ? preferred.load() : 0;
     for (int step = 0; step < kClients; step++)
     {
+        if (impl_->cancelled && impl_->cancelled())
+            break;
         const int at = (start + step) % kClients;
         const Client &client = kPlayerClients[at];
         Impl::Attempt attempt = impl_->post_once("player", impl_->player_extra(video_id), client);

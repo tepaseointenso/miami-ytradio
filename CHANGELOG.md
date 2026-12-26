@@ -2,10 +2,43 @@
 
 ## v2.1
 
-- **Miami YTRadio in the iFruit phone.** The optional FruitBasket app shows the current track and progress.
-  Go back, pause or resume, skip, seek in 15-second steps, adjust volume, toggle shuffle and pick tracks from the queue.
-- **Full web controls from iFruit.** Open the existing Miami YTRadio web page in the PS5 browser from the app.
-  The phone, web page and radio wheel control the same playback.
+- **An optional iFruit phone app.** Install the radio as before. If FruitBasket is on your console, the radio adds
+  the Miami YTRadio app to it by itself and keeps it up to date; without FruitBasket nothing changes.
+- **A new look for the phone app, like a real music player:** a big cover, a red progress bar with the times, a
+  round play button, shuffle and endless radio buttons that light up, colored tiles to explore music, song lists with
+  the song playing marked, and on/off switches in Settings.
+- **The phone app in English and Spanish**, following the radio's language.
+- **More on the phone:** your playlists, song and podcast search, GTA stations, recently played, YouTube links,
+  moving and removing queue songs, likes, endless radio, song notices and connecting your YouTube account.
+- **Lighter and steadier phone app.** It shows the radio's own cover and asks only for what is on screen, so it no
+  longer downloads anything itself. The home screen widget shows the song's cover,
+  and its progress bar and play button show the right state.
+- **Covers in every list** of the phone app: the queue, your playlists, search, podcasts and suggestions.
+- **Lists you scroll** instead of pages: go down the queue or any list and the next songs appear.
+- **Suggestions in Explore:** it opens on playlists YouTube Music recommends, and the buttons on top switch to your
+  playlists, search, podcasts, recent songs, GTA stations or a link.
+- **Explore shows covers in a row,** like YouTube Music: suggestions, playlists, podcasts and GTA stations appear as
+  big square covers you move through left and right. Search and recent songs stay as a list.
+- **More songs on screen in the queue:** eight at a time, using the whole screen.
+- **The GTA stations button lights up** when Explore opens on the stations.
+- **A clearer phone player:** a volume bar that matches the rest of the app, and no more 15-second skip buttons.
+- **The phone, the web page and the radio wheel control the same playback.**
+
+### 🔧 Sound and other mods
+
+- 🔊 **No more loud buzz when music can't keep up.** With a slow connection or a busy game, the music now fades out for
+  a moment and fades back in, instead of turning into a harsh buzz or whistle. It also keeps more music ready.
+- 📻 **No more blown-out volume when the station plays in many places at once.** The music stays at the volume you chose.
+- 🏷️ **Song names next to other mods.** The name, artist and cover on the wheel can now be shown when another mod, such
+  as FGNG's settings menu, uses the same part of the game. Before, the radio gave up on them and the wheel showed the
+  game's own songs.
+- 🧩 **The radio finds room more easily** when a frame generation mod takes most of the free space it needs to start.
+- 🔁 **The radio tries again when another mod gets in its way at the start,** and tells you on screen if it can't start.
+  Before, it stayed silent for the whole game without saying why.
+- 💥 **Fixed a cause of random game crashes.** About one cover in eight could damage a bit of the game's memory when it
+  was put on the radio wheel, and the game could close a moment or some minutes later. More covers meant more risk.
+- ⏭️ **Choosing a song no longer gets stuck.** When YouTube was slow to answer, a new choice waited for the previous
+  songs to finish loading. Now the song you choose starts loading right away.
 
 ## v2.0
 

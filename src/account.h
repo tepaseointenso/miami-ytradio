@@ -21,6 +21,7 @@ void account_logout();
 std::string account_token();
 // the library playlists (YouTube Music library first, then the YouTube playlists not in it)
 std::vector<AccountPlaylist> account_playlists(std::string &error);
+std::vector<AccountPlaylist> account_home(std::string &error);   // YouTube Music home (anonymous): suggested playlists
 // a playlist through the signed-in TV client (private ones and "LM" too); page() gets the songs so far after each page,
 // name the playlist's title. Returns false with error set when the first page fails.
 bool account_playlist(const std::string &token,const std::string &id,std::string &name,std::string &error,

@@ -205,3 +205,31 @@ std::vector<Found> podcast_search(const std::string &q,std::string &error){
  yyjson_doc_free(d);if(out.empty())error=L("Sin resultados","No results");
  yt::log::line("podcast search \"%s\": %zu podcasts",q.c_str(),out.size());return out;
 }
+// vi-ytm 2.1: the playlists YouTube Music's home page suggests (its shelves of mixes and playlists), read anonymously
+// like the podcasts, so they show signed in or not: the first page and the next. Albums, artists and single songs on it are left out.
+std::vector<AccountPlaylist> account_home(std::string &err){
+ std::vector<AccountPlaylist> out;std::set<std::string> seen,conts;std::string cont,visitor;err.clear();
+ for(int i=0;i<2;i++){
+  // the next shelves answer only with the visitor id the first page gave
+  std::string body=cont.empty()?remix_body("\"browseId\":\"FEmusic_home\""):
+   "{\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"1.20260114.01.00\",\"hl\":\""+std::string(L("es","en"))+"\",\"gl\":\"ES\",\"visitorData\":\""+esc(visitor)+"\"}},\"continuation\":\""+esc(cont)+"\"}";
+  auto r=yt::http::post_json(kRemixBrowse,{{"Content-Type","application/json"},{"User-Agent",kWebUa},{"Origin","https://music.youtube.com"},{"Referer","https://music.youtube.com/"}},body,10);
+  if(!r.http_ok()){if(i==0)err=std::string(L("YouTube respondió ","YouTube answered "))+std::to_string(r.status);break;}
+  yyjson_doc *d=yyjson_read(r.body.data(),r.body.size(),0);if(!d){if(i==0)err=L("Respuesta de YouTube no válida","Invalid answer from YouTube");break;}
+  yyjson_val *root=yyjson_doc_get_root(d);std::vector<yyjson_val*> items;collect(root,"musicTwoRowItemRenderer",items);
+  if(i==0){const char *v=yyjson_get_str(path(root,{"responseContext","visitorData"}));if(v)visitor=v;}
+  for(auto *it:items){
+   std::string id;const char *b=yyjson_get_str(path(it,{"navigationEndpoint","browseEndpoint","browseId"}));
+   if(b&&!strncmp(b,"VL",2))id=b+2;
+   else{const char *p=yyjson_get_str(path(it,{"navigationEndpoint","watchPlaylistEndpoint","playlistId"}));if(p)id=p;}
+   if(id.empty()||!seen.insert(id).second)continue;
+   AccountPlaylist p;p.id=id;p.title=text(yyjson_obj_get(it,"title"));p.subtitle=text(yyjson_obj_get(it,"subtitle"));
+   p.thumb=biggest(path(it,{"thumbnailRenderer","musicThumbnailRenderer","thumbnail","thumbnails"}));
+   if(!p.title.empty())out.push_back(p);
+  }
+  cont=first_continuation(root);yyjson_doc_free(d);
+  if(cont.empty()||visitor.empty()||!conts.insert(cont).second)break;
+ }
+ if(!out.empty())err.clear();else if(err.empty())err=L("YouTube no dio sugerencias","YouTube gave no suggestions");
+ return out;
+}

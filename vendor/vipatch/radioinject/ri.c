@@ -15,6 +15,7 @@ typedef short s16;
 #define BLK  0xC00u               /* block: 256 float L, 256 float R, 256 float mono */
 #define RING_BYTES (BLK + NFR * 4u)
 #define MAGIC 0x44415249u           /* "IRAD": the payload wrote the state */
+#define REBUF 4096u                 /* vi-ytm 2.1: frames queued before the music (re)starts, 85 ms */
 
 struct RS {                         /* own block 0xE804E00 (RVA; vi-ytm, was bss 0xE7C6E00), 0x50 bytes */
     u64 mallocfn;                   /* +0x00 payload: game's malloc */
@@ -24,7 +25,7 @@ struct RS {                         /* own block 0xE804E00 (RVA; vi-ytm, was bss
     u32 target;                     /* +0x18 payload: station sound id (station +0x8), 0xFFFF = none */
     u32 clock;                      /* +0x1C cave: last mixer tick */
     float gain;                     /* +0x20 player: volume / 32768 */
-    u32 have;                       /* +0x24 unused */
+    u32 have;                       /* +0x24 cave: 1 = playing, 0 = silent until REBUF frames are queued (vi-ytm 2.1) */
     u32 lock;                       /* +0x28 cave: malloc done once */
     u32 ver;                        /* +0x2C payload: MAGIC */
     u32 calls, hits, under, allocs; /* +0x30 counters */
@@ -42,7 +43,9 @@ extern const volatile u8 RIBM[] __attribute__((visibility("hidden")));   /* own 
 /* own 0xE802C80 (vi-ytm 1.0.5): {u32 calls this tick, u32 calls last tick, u32 ticks with more than one, u32 max}. The game
    sometimes runs a second wave player of the station for a moment (song change, wheel): both got the full block and the
    music played twice as loud, saturated (users' reports; console 2026-12-06: 207 doubled ticks while skipping). Now the
-   block is divided by last tick's call count, so the sum stays at the chosen volume and no source is muted. */
+   block is divided by last tick's call count, so the sum stays at the chosen volume and no source is muted.
+   vi-ytm 2.1: divided for any count (it was left whole from 9 up: saturated), and a source beyond last tick's count
+   stays silent for that one tick, so the sum is never above the chosen volume when sources appear. */
 extern volatile u32 RIX[] __attribute__((visibility("hidden")));
 
 static inline float K(u32 bits) { float f; __asm__("movd %1, %0" : "=x"(f) : "r"(bits)); return f; }
@@ -67,6 +70,9 @@ u8 ri_gen(u8 *wp) {
     }
     if (!r) return r;
     u32 id = *(const u16 *)(wp + 0x34);                     /* target, or any station the payload marked: folder stations, */
+    /* vi-ytm 2.1: 0xFFFF = no station: the target before ours is found, and the id of every sound that is not of a station
+       (console 2026-12-26: 84 of them got the station's block in one tick) */
+    if (id == 0xFFFFu) return r;
     if (id != (u16)s->target && !(id < 1024 && (RIBM[id >> 3] >> (id & 7) & 1))) return r;   /* the live label hop */
     u64 g = AUDG, o = OUTG;
     if (!g || !o) return r;
@@ -84,18 +90,30 @@ u8 ri_gen(u8 *wp) {
         RIX[1] = n;
         if (n > 1) { RIX[2]++; if (n > RIX[3]) RIX[3] = n; }
         float gn = s->gain, half = K(0x3f000000u);
-        if (n > 1 && n < 9) gn = gn / (float)(int)n;
-        int ok = avail >= 256;
-        if (!ok) gn = K(0);                                 /* nothing queued: silence, never the game's song */
+        if (n > 1) gn = gn / (float)(int)n;
+        /* vi-ytm 2.1: when the queue runs dry the music fades out over its last block and comes back, faded in, once REBUF
+           frames are queued. Before, every 256 frames that trickled in were played at once between silent blocks: 5 ms
+           of music, 5 ms of nothing, heard as a loud buzz / whistle (issues #13, #16). */
+        int ok = s->have ? avail >= 256 : avail >= REBUF;
+        float g = K(0), step = K(0);                        /* nothing queued: silence, never the game's song */
+        if (ok) {
+            int last = avail < 512;
+            if (s->have) g = gn;
+            step = ((last ? K(0) : gn) - g) * K(0x3b800000u);   /* 1 / 256 */
+            s->have = !last;
+        } else s->have = 0;
         const s16 *src = (const s16 *)(ring + BLK);
         for (u32 k = 0; k < 256; k++) {
             u32 j = ((rp + k) & (NFR - 1)) * 2;
-            float l = (float)src[j] * gn, rr = (float)src[j + 1] * gn;
+            float l = (float)src[j] * g, rr = (float)src[j + 1] * g;
+            g += step;
             blk[k] = l; blk[256 + k] = rr; blk[512 + k] = (l + rr) * half;
         }
         if (ok) { rp += 256; s->frames++; } else s->under++;
         s->rpos = rp;
     }
+    u32 lim = RIX[1];
+    int mute = __atomic_fetch_add(&RIX[0], 1u, __ATOMIC_ACQ_REL) >= (lim ? lim : 1u);
     u32 ch = *(const u16 *)(wp + 0x78);
     if (ch > 8) ch = 8;
     for (u32 i = 0; i < ch; i++) {
@@ -104,10 +122,10 @@ u8 ri_gen(u8 *wp) {
         const float *c = blk + (ch == 1 ? 512 : (i & 1) * 256);
         void *out = (void *)(ob + (u64)slot * 0x400);
         u64 n = 256;
-        __asm__ volatile("rep movsl" : "+D"(out), "+S"(c), "+c"(n) : : "memory");
+        if (mute) __asm__ volatile("rep stosl" : "+D"(out), "+c"(n) : "a"(0) : "memory");
+        else __asm__ volatile("rep movsl" : "+D"(out), "+S"(c), "+c"(n) : : "memory");
     }
     s->lastch = ch;
-    __atomic_fetch_add(&RIX[0], 1u, __ATOMIC_ACQ_REL);
     s->hits++;
     return r;
 }

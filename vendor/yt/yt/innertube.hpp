@@ -11,6 +11,7 @@
 
 #include "yt/types.hpp"
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -43,6 +44,8 @@ class InnerTube
     // vi-ytm: stop the player_variants walk at the first client that answers, starting with the client that answered
     // last time (the others were asked on every song and refused: 4 wasted requests a song). Off = every client.
     void set_first_answer(bool on);
+    // vi-ytm 2.1: asked before each client of player_variants; true = the song is no longer wanted
+    void set_cancel(std::function<bool()> cancelled);
     bool playlist(const std::string &id, FeedPage *page, const std::string &continuation = {});
     bool related(const std::string &video_id, FeedPage *page);
     // vi-ytm: "like" a video with the signed-in account (TV client, bearer token). False when signed out or refused.

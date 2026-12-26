@@ -193,19 +193,31 @@ the song playing inside the station.
 
 ### Play and control Miami YTRadio from the iFruit phone
 
-The iFruit companion is optional and has its own installer. The station, radio wheel and web controls work with
-`miami-ytradio.elf` on its own.
+This is optional and needs nothing extra: install and send `miami-ytradio.elf` as always. If
+[FruitBasket 0.2.9](https://github.com/hadobedo/FruitBasket/releases/tag/v0.2.9) is on your console, the radio adds
+the **Miami YTRadio** app to it by itself (and updates it with each new radio). Without FruitBasket nothing changes.
+If FruitBasket was already running, the app appears the next time you open the iFruit phone; otherwise it appears
+after FruitBasket starts. You can turn the app off or uninstall it in FruitBasket; the radio leaves it that way.
+The home screen widget goes to the first app that asks for it: if FruityMusic is installed, turn it off in
+FruitBasket (Installed → FruityMusic, both the app and its radio) so the widget shows Miami YTRadio.
 
-With [FruitBasket 0.2.9](https://github.com/hadobedo/FruitBasket/releases/tag/v0.2.9) and Miami YTRadio
-running, send `install-miami_ytradio.elf` once and reopen the iFruit phone. Open **Miami YTRadio** from the app grid.
-It shows the current track and its progress. Use the transport buttons to go back, pause or resume, and skip.
-Use Left or Right on the **−15 s / +15 s** row to seek and on the volume row to adjust the level.
-Press Cross on the shuffle row. Use L1/R1 to switch tabs. In **Cola / Queue**, select a track or use Left and Right
-on the first row to page through the list. In **Web**, select **Open controls** to open the existing Miami page in the
-PS5 browser for search, playlists and podcasts.
+Open **Miami YTRadio** from the app grid. It speaks English or Spanish, like the radio. Use L1/R1 to switch tabs:
 
-The phone app shares the station, playback and settings with the radio wheel and the existing web page.
-Miami YTRadio v2.0 or later provides the playback service.
+- **Playing**: the cover, song and progress; back, play/pause and skip; shuffle, like and endless radio; Left/Right
+  on **Volume** to change it. The home screen card shows the song too, with its own buttons.
+- **Queue**: the songs with their covers, the one playing on top; scroll down through the whole list. Cross plays a
+  song (on a GTA station: jumps to that song). Pick one, then **Up**, **Down** or **Remove**; **Playing** goes back
+  to the song playing. The counter says which song you are on ("12 of 300").
+- **Explore**: opens on **For you**, playlists YouTube Music suggests (signed in or not). The buttons on top show
+  your playlists, song search, podcasts (with the PS5 keyboard), what you played recently, the GTA stations and a
+  YouTube link. Suggestions, playlists, podcasts and GTA stations show as a row of covers (move Left/Right to see
+  more); search and recent songs show as a list. **On pick** chooses whether a song plays now or after the current
+  one.
+- **Settings**: connect or disconnect your YouTube account (the code to type shows here), endless radio and song
+  notices.
+
+The phone, the radio wheel and the web page control the same playback. The app only talks to the radio on the
+console; it never changes the game itself.
 
 ### Privacy
 
@@ -300,15 +312,14 @@ bash tools/test-host.sh   # tests that run on the computer
 
 How it works inside is described, in Spanish, in [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
-To build the optional iFruit app, install the Python dependencies `Pillow` and `numpy`, then run
+`tools/build.sh` also builds the optional iFruit app and puts it inside the radio. It needs the FruitBasket SDK and
+the Python dependencies `Pillow` and `numpy`:
 
 ```sh
 git submodule update --init phone/FruitBasket
-make -C phone release
 ```
 
-The installer is `phone/build/install-miami_ytradio.elf`. This build uses the PS5 payload SDK via
-`PS5_PAYLOAD_SDK` and the pinned FruitBasket SDK.
+To build the radio without the app, set `NO_PHONE_APP=1`.
 
 ## About this project
 

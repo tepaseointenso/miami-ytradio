@@ -177,7 +177,7 @@ Song source_song(const Track &track,const std::atomic<unsigned> &generation,unsi
  Song song;song.track=track;std::string error;
  for(int pass=0;pass<3;pass++){
   if(generation.load()!=expected)return song;
-  yt::InnerTube y;y.set_timeout(8);std::vector<yt::VideoInfo> variants;std::string perr;
+  yt::InnerTube y;y.set_timeout(8);y.set_cancel([&]{return generation.load()!=expected;});std::vector<yt::VideoInfo> variants;std::string perr;
   if(pass==0)y.set_first_answer(true);
   if(pass==2){std::string token=account_token();bool age=error.find("age")!=std::string::npos||error.find("edad")!=std::string::npos||error.find("Sign in")!=std::string::npos;
    if(token.empty()||!age)break;y.set_access_token(token);yt::log::line("song %s: trying through the account (%s)",track.id.c_str(),error.c_str());}

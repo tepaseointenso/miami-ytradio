@@ -1,5 +1,6 @@
 #include "radio.h"
 #include "yyjson.h"
+#include "stations_gen.h"
 
 #include <arpa/inet.h>
 #include <limits.h>
@@ -26,6 +27,7 @@ static bool send_request(int fd, const char *request) {
     return true;
 }
 
+static size_t response_length;   // of the last read_response (the cover is binary)
 static char *read_response(int fd) {
     char chunk[4096];
     char *response = NULL;
@@ -49,17 +51,18 @@ static char *read_response(int fd) {
         length += (size_t)count;
         response[length] = '\0';
     }
-    if (response) return response;
+    if (response) { response_length = length; return response; }
 fail:
     free(response);
     return NULL;
 }
 
-static yyjson_doc *request_json(const char *request) {
+// wait: seconds the radio may take (2 for what it knows; its YouTube look-ups take longer)
+static yyjson_doc *request_json_wait(const char *request, int wait) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return NULL;
 
-    struct timeval timeout = {.tv_sec = 2};
+    struct timeval timeout = {.tv_sec = wait};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
     struct sockaddr_in addr = {
@@ -80,6 +83,7 @@ static yyjson_doc *request_json(const char *request) {
     free(response);
     return doc;
 }
+static yyjson_doc *request_json(const char *request) { return request_json_wait(request, 2); }
 
 static const char *get_text(yyjson_val *obj, const char *key) {
     const char *text = yyjson_get_str(yyjson_obj_get(obj, key));
@@ -104,44 +108,35 @@ static void copy_text(char *out, size_t size, const char *text) {
     out[length] = '\0';
 }
 
-static void read_queue(struct radio_queue *out, yyjson_val *root, yyjson_val *tracks, int offset) {
-    yyjson_val *chapters = yyjson_obj_get(root, "st_songs");
-    out->station = yyjson_arr_size(chapters) > 0;
-    yyjson_val *rows = out->station ? chapters : tracks;
-    out->total = (int)yyjson_arr_size(rows);
-    int64_t current = yyjson_get_sint(yyjson_obj_get(root, out->station ? "st_cur" : "index"));
+static void read_queue(struct radio_queue *out, yyjson_val *q) {
+    yyjson_val *rows = yyjson_obj_get(q, "rows");
+    out->station = yyjson_get_bool(yyjson_obj_get(q, "station"));
+    out->total = get_number(q, "total", INT_MAX);
+    int64_t current = yyjson_get_sint(yyjson_obj_get(q, "cur"));
     out->current = current >= 0 && current < out->total ? (int)current : -1;
-    if (offset < 0) offset = out->current > 0 ? out->current / RADIO_QUEUE_ROWS * RADIO_QUEUE_ROWS : 0;
-    int last = out->total ? (out->total - 1) / RADIO_QUEUE_ROWS * RADIO_QUEUE_ROWS : 0;
-    out->offset = offset < last ? offset : last;
-    int available = out->total - out->offset;
-    out->count = available < RADIO_QUEUE_ROWS ? available : RADIO_QUEUE_ROWS;
+    out->offset = get_number(q, "off", INT_MAX);
+    size_t n = yyjson_arr_size(rows);
+    out->count = n < RADIO_QUEUE_WINDOW ? (int)n : RADIO_QUEUE_WINDOW;
     for (int row = 0; row < out->count; row++) {
-        yyjson_val *item = yyjson_arr_get(rows, (size_t)(out->offset + row));
+        yyjson_val *item = yyjson_arr_get(rows, (size_t)row);
+        copy_text(out->rows[row].id, sizeof out->rows[row].id, get_text(item, "id"));
         copy_text(out->rows[row].title, sizeof out->rows[row].title, get_text(item, "title"));
         copy_text(out->rows[row].artist, sizeof out->rows[row].artist, get_text(item, "artist"));
     }
 }
 
+// GET /api/phone (vi-ytm 2.1): what plays, the settings and one page of the queue, a few KB.
 bool radio_status_get(struct radio_status *status, struct radio_queue *page, int offset) {
-    yyjson_doc *doc = request_json(
-        "GET /api/status HTTP/1.1\r\nHost: 127.0.0.1:9201\r\nConnection: close\r\n\r\n");
+    char request[160];
+    snprintf(request, sizeof request, "GET /api/phone?off=%d&n=%d HTTP/1.1\r\nHost: 127.0.0.1:9201\r\nConnection: close\r\n\r\n",
+             offset, RADIO_QUEUE_WINDOW);
+    yyjson_doc *doc = request_json(request);
     yyjson_val *root = yyjson_doc_get_root(doc);
-    yyjson_val *queue = yyjson_obj_get(root, "queue");
-    if (!yyjson_is_arr(queue) || !yyjson_is_bool(yyjson_obj_get(root, "paused"))) {
+    if (!yyjson_is_bool(yyjson_obj_get(root, "paused"))) {
         yyjson_doc_free(doc);
         return false;
     }
-
-    yyjson_val *track = yyjson_arr_get(queue, (size_t)get_number(root, "index", INT_MAX));
-    const char *title = get_text(root, "live_title");
-    const char *artist = get_text(root, "live_artist");
-    if (!*title) {
-        title = get_text(root, "title");
-        if (!*title) title = get_text(track, "title");
-    }
-    if (!*artist) artist = get_text(track, "artist");
-
+    yyjson_val *account = yyjson_obj_get(root, "account");
     *status = (struct radio_status){
         .pos = get_number(root, "tpos", INT_MAX),
         .duration = get_number(root, "tlen", INT_MAX),
@@ -150,14 +145,65 @@ bool radio_status_get(struct radio_status *status, struct radio_queue *page, int
         .paused = yyjson_get_bool(yyjson_obj_get(root, "paused")),
         .stopped = yyjson_get_bool(yyjson_obj_get(root, "stopped")),
         .shuffle = yyjson_get_bool(yyjson_obj_get(root, "shuffle")),
-        .has_track = track != NULL,
+        .endless = yyjson_get_bool(yyjson_obj_get(root, "endless")),
+        .notify = yyjson_get_bool(yyjson_obj_get(root, "notify")),
+        .podcast = yyjson_get_bool(yyjson_obj_get(root, "podcast")),
+        .has_track = yyjson_get_bool(yyjson_obj_get(root, "track")),
+        .signed_in = yyjson_get_bool(yyjson_obj_get(account, "signed_in")),
+        .cover = (unsigned)yyjson_get_uint(yyjson_obj_get(root, "cover")),
     };
-    copy_text(status->title, sizeof status->title, title);
-    copy_text(status->artist, sizeof status->artist, artist);
+    copy_text(status->id, sizeof status->id, get_text(root, "id"));
+    copy_text(status->title, sizeof status->title, get_text(root, "title"));
+    copy_text(status->artist, sizeof status->artist, get_text(root, "artist"));
+    copy_text(status->name, sizeof status->name, get_text(root, "name"));
     copy_text(status->state, sizeof status->state, get_text(root, "state"));
-    if (page) read_queue(page, root, queue, offset);
+    copy_text(status->error, sizeof status->error, get_text(root, "error"));
+    copy_text(status->net, sizeof status->net, get_text(root, "net"));
+    copy_text(status->ip, sizeof status->ip, get_text(root, "ip"));
+    copy_text(status->account_state, sizeof status->account_state, get_text(account, "state"));
+    copy_text(status->account_code, sizeof status->account_code, get_text(account, "code"));
+    copy_text(status->account_url, sizeof status->account_url, get_text(account, "url"));
+    if (page) read_queue(page, yyjson_obj_get(root, "q"));
     yyjson_doc_free(doc);
     return true;
+}
+
+// A 128 x 128 RGBA picture from the radio: 1 got it, 0 HTTP 202 (not ready yet), -1 none (or no radio).
+static int get_picture(const char *path, unsigned char rgba[65536]) {
+    char request[900];
+    if (snprintf(request, sizeof request, "GET %s HTTP/1.1\r\nHost: 127.0.0.1:9201\r\nConnection: close\r\n\r\n", path) >= (int)sizeof request) return -1;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return -1;
+    struct timeval timeout = {.tv_sec = 2};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
+    struct sockaddr_in addr = {
+        .sin_family = AF_INET, .sin_port = htons(RADIO_PORT), .sin_addr.s_addr = htonl(INADDR_LOOPBACK),
+    };
+    char *response = NULL;
+    if (connect(fd, (struct sockaddr *)&addr, sizeof addr) == 0 &&
+        send_request(fd, request))
+        response = read_response(fd);
+    close(fd);
+    int got = -1;
+    if (response && strncmp(response, "HTTP/1.1 202 ", 13) == 0) got = 0;
+    else if (response && strncmp(response, "HTTP/1.1 200 ", 13) == 0) {
+        char *body = strstr(response, "\r\n\r\n");
+        if (body && response_length - (size_t)(body + 4 - response) == 65536) {
+            memcpy(rgba, body + 4, 65536);
+            got = 1;
+        }
+    }
+    free(response);
+    return got;
+}
+// GET /api/phone/cover: the picture the radio put on its wheel icon. false: none (or no radio).
+bool radio_cover_get(unsigned char rgba[65536]) { return get_picture("/api/phone/cover", rgba) == 1; }
+int radio_thumb_get(const char *query, unsigned char rgba[65536]) {
+    char path[800];
+    if (!strcmp(query, "qr")) return get_picture("/api/phone/qr", rgba);   // the settings page's QR code
+    if (snprintf(path, sizeof path, "/api/phone/thumb?%s", query) >= (int)sizeof path) return -1;
+    return get_picture(path, rgba);
 }
 
 bool radio_action(const char *action, int value) {
@@ -171,5 +217,168 @@ bool radio_action(const char *action, int value) {
     yyjson_doc *doc = request_json(request);
     bool ok = yyjson_get_bool(yyjson_obj_get(yyjson_doc_get_root(doc), "ok"));
     yyjson_doc_free(doc);
+    return ok;
+}
+
+static yyjson_doc *get_json(const char *path) {   // (only the lists: YouTube answers through the radio)
+    char request[2300];
+    snprintf(request, sizeof request, "GET %s HTTP/1.1\r\nHost: 127.0.0.1:9201\r\nConnection: close\r\n\r\n", path);
+    return request_json_wait(request, 25);
+}
+
+static bool post_json(const char *path, const char *body) {
+    char request[4300];
+    int n = snprintf(request, sizeof request,
+        "POST %s HTTP/1.1\r\nHost: 127.0.0.1:9201\r\nConnection: close\r\n"
+        "X-VI-YTM: 1\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n%s",
+        path, strlen(body), body);
+    if (n < 0 || n >= (int)sizeof request) return false;
+    yyjson_doc *doc = request_json(request);
+    bool ok = yyjson_get_bool(yyjson_obj_get(yyjson_doc_get_root(doc), "ok"));
+    yyjson_doc_free(doc);
+    return ok;
+}
+
+static void encode_query(char *out, const char *input) {
+    static const char hex[] = "0123456789ABCDEF";
+    for (size_t i = 0; input[i] && i < 200; i++) {
+        unsigned char c = (unsigned char)input[i];
+        *out++ = '%'; *out++ = hex[c >> 4]; *out++ = hex[c & 15];
+    }
+    *out = 0;
+}
+
+bool radio_playlist_get(const char *list, struct radio_library *out) {
+    *out = (struct radio_library){0};
+    char path[300];
+    if (snprintf(path, sizeof path, "/api/playlist?list=%s", list) >= (int)sizeof path) return false;
+    char request[600];
+    snprintf(request, sizeof request, "GET %s HTTP/1.1\r\nHost: 127.0.0.1:9201\r\nConnection: close\r\n\r\n", path);
+    yyjson_doc *doc = request_json_wait(request, 40);   // (a long playlist comes page by page)
+    yyjson_val *root = yyjson_doc_get_root(doc), *array = yyjson_obj_get(root, "songs");
+    copy_text(out->error, sizeof out->error, get_text(root, "error"));
+    if (!yyjson_is_arr(array)) { yyjson_doc_free(doc); return false; }
+    size_t count = yyjson_arr_size(array);
+    if (count > RADIO_LIBRARY_MAX) count = RADIO_LIBRARY_MAX;
+    if (count) out->items = calloc(count, sizeof *out->items);
+    if (count && !out->items) { yyjson_doc_free(doc); return false; }
+    out->count = (int)count;
+    for (size_t i = 0; i < count; i++) {
+        yyjson_val *item = yyjson_arr_get(array, i);
+        copy_text(out->items[i].id, sizeof out->items[i].id, get_text(item, "id"));
+        copy_text(out->items[i].title, sizeof out->items[i].title, get_text(item, "title"));
+        copy_text(out->items[i].artist, sizeof out->items[i].artist, get_text(item, "artist"));
+    }
+    yyjson_doc_free(doc);
+    return true;
+}
+
+void radio_library_free(struct radio_library *library) {
+    free(library->items);
+    *library = (struct radio_library){0};
+}
+
+bool radio_library_get(enum radio_library_kind kind, const char *query, struct radio_library *out) {
+    *out = (struct radio_library){0};
+    if (kind == LIB_STATIONS) {
+        out->count = sizeof PHONE_STATIONS / sizeof PHONE_STATIONS[0];
+        out->items = calloc(out->count, sizeof *out->items);
+        if (!out->items) return false;
+        for (int i=0;i<out->count;i++) {
+            copy_text(out->items[i].id,sizeof out->items[i].id,PHONE_STATIONS[i].id);
+            copy_text(out->items[i].title,sizeof out->items[i].title,PHONE_STATIONS[i].title);
+            copy_text(out->items[i].artist,sizeof out->items[i].artist,PHONE_STATIONS[i].artist);
+        }
+        return true;
+    }
+    char encoded[601], path[700];
+    encode_query(encoded, query);
+    const char *key = "playlists";
+    if (kind == LIB_PLAYLISTS) snprintf(path, sizeof path, "/api/account/playlists");
+    else if (kind == LIB_HOME) snprintf(path, sizeof path, "/api/account/home");
+    else if (kind == LIB_HISTORY) { snprintf(path, sizeof path, "/api/status"); key = "history"; }
+    else {
+        key = kind == LIB_PODCASTS ? "podcasts" : "songs";
+        snprintf(path, sizeof path, "/api/%s?q=%s", kind == LIB_PODCASTS ? "podcasts" : "search", encoded);
+    }
+    yyjson_doc *doc = get_json(path);
+    yyjson_val *root = yyjson_doc_get_root(doc);
+    yyjson_val *array = yyjson_obj_get(root, key);
+    copy_text(out->error, sizeof out->error, get_text(root, "error"));
+    if (!yyjson_is_arr(array)) { yyjson_doc_free(doc); return false; }
+    size_t count = yyjson_arr_size(array);
+    if (count > RADIO_LIBRARY_MAX) count = RADIO_LIBRARY_MAX;
+    if (count) out->items = calloc(count, sizeof *out->items);
+    if (count && !out->items) { yyjson_doc_free(doc); return false; }
+    out->count = (int)count;
+    for (size_t i = 0; i < count; i++) {
+        yyjson_val *item = yyjson_arr_get(array, i);
+        struct radio_library_item *row = &out->items[i];
+        copy_text(row->id, sizeof row->id, get_text(item, "id"));
+        copy_text(row->title, sizeof row->title, get_text(item, "title"));
+        copy_text(row->artist, sizeof row->artist, get_text(item, "artist"));
+        if (!*row->artist) copy_text(row->artist, sizeof row->artist, get_text(item, "subtitle"));
+        copy_text(row->cover, sizeof row->cover, get_text(item, "thumb"));
+        row->playlist = kind == LIB_PLAYLISTS || kind == LIB_HOME || kind == LIB_PODCASTS;
+    }
+    yyjson_doc_free(doc);
+    return true;
+}
+
+bool radio_library_play(const struct radio_library_item *item, bool next) {
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    if (!doc) return false;
+    yyjson_mut_val *obj = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, obj);
+    char url[400];
+    if (item->playlist) {
+        snprintf(url, sizeof url, "https://music.youtube.com/playlist?list=%s", item->id);
+        yyjson_mut_obj_add_str(doc, obj, "url", url);
+        yyjson_mut_obj_add_str(doc, obj, "name", item->title);
+        yyjson_mut_obj_add_str(doc, obj, "cover", item->cover);
+    } else {
+        yyjson_mut_obj_add_str(doc, obj, "id", item->id);
+        yyjson_mut_obj_add_str(doc, obj, "title", item->title);
+        yyjson_mut_obj_add_str(doc, obj, "artist", item->artist);
+    }
+    char *body = yyjson_mut_write(doc, 0, NULL);
+    bool ok = body && post_json(item->playlist ? "/api/load" : next ? "/api/playnext" : "/api/playnow", body);
+    free(body);
+    yyjson_mut_doc_free(doc);
+    return ok;
+}
+
+bool radio_playlist_play(const struct radio_library_item *playlist, const char *track, int shuffle) {
+    if (shuffle >= 0 && !radio_action("shuffle", shuffle)) return false;
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    if (!doc) return false;
+    yyjson_mut_val *obj = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, obj);
+    char url[400];
+    snprintf(url, sizeof url, "https://music.youtube.com/playlist?list=%s", playlist->id);
+    yyjson_mut_obj_add_str(doc, obj, "url", url);
+    yyjson_mut_obj_add_str(doc, obj, "name", playlist->title);
+    yyjson_mut_obj_add_str(doc, obj, "cover", playlist->cover);
+    if (track && *track) yyjson_mut_obj_add_str(doc, obj, "track", track);
+    char *body = yyjson_mut_write(doc, 0, NULL);
+    bool ok = body && post_json("/api/load", body);
+    free(body);
+    yyjson_mut_doc_free(doc);
+    return ok;
+}
+
+bool radio_account(bool login) {
+    return post_json(login ? "/api/account/login" : "/api/account/logout", "{}");
+}
+
+bool radio_load_url(const char *url) {
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    if (!doc) return false;
+    yyjson_mut_val *obj = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, obj);
+    yyjson_mut_obj_add_str(doc, obj, "url", url);
+    char *body = yyjson_mut_write(doc, 0, NULL);
+    bool ok = body && post_json("/api/load", body);
+    free(body); yyjson_mut_doc_free(doc);
     return ok;
 }

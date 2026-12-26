@@ -1,6 +1,7 @@
 #include "source.h"
 #include "lang.h"
 #include "homeapp.h"
+#include "phoneapp.h"
 #include "account.h"
 #include "netcheck.h"
 #include "decode.h"
@@ -17,7 +18,6 @@
 #include <map>
 #include <memory>
 #include <thread>
-#include <future>
 #include <chrono>
 #include <ctime>
 #include <atomic>
@@ -41,7 +41,8 @@ static std::atomic<unsigned> generation{1};
 static std::vector<Track> queue_;
 static std::string url_,pending_,saved_track_,title_,name_,state_,error_;
 static std::atomic<unsigned> load_gen{0};
-static std::string pending_name_;   /* the title the page showed for the playlist it loads (mixes have no title of their own) */
+static std::string pending_name_;
+static bool pick_track_;   /* vi-ytm 2.1: /api/load's "track": the playlist starts at that song (the phone's playlist view) */   /* the title the page showed for the playlist it loads (mixes have no title of their own) */
 static size_t index_=0,saved_index_=0;
 static int volume_=100;
 static bool paused_=false,stopped_=true;
@@ -66,6 +67,13 @@ static std::vector<AccountPlaylist> pls_;static std::atomic<bool> pls_busy_{fals
    playlist type is unviewable"): the radio goes on to the next one in the same direction (pl_from_: where to step from) */
 static bool loading_;   /* a playlist load until its first page: the old queue is not started meanwhile (its title overwrote "Loading…") */
 static std::string pl_try_url_;static int pl_try_idx_=-1,pl_dir_=1,pl_from_=-1,pl_skips_=0;
+/* vi-ytm 2.1: Explore's suggestions (YouTube Music's home) take seconds to read and requests are answered one at a time,
+   so the radio keeps them: read in the background 20 s after it starts, again when older than an hour. */
+static std::mutex home_m_;static std::vector<AccountPlaylist> home_;static std::chrono::steady_clock::time_point home_t_;
+static std::atomic<bool> home_busy_{false};
+static void home_refresh(){if(home_busy_.exchange(true))return;std::thread([]{std::string e;auto l=account_home(e);
+ if(!l.empty()){std::lock_guard<std::mutex> g(home_m_);home_=l;home_t_=std::chrono::steady_clock::now();}
+ home_busy_=false;yt::log::line("explore: %zu suggestions%s%s",l.size(),e.empty()?"":": ",e.c_str());}).detach();}
 static void playlists_refresh(){if(pls_busy_.exchange(true))return;std::thread([]{std::string e;auto l=account_playlists(e);{std::lock_guard<std::mutex> lock(mutex_);if(!l.empty())pls_=l;}pls_busy_=false;yt::log::line("wheel: %zu playlists of the account%s%s",l.size(),e.empty()?"":": ",e.c_str());}).detach();}
 static const StationList *station_of(const std::string &id){for(const auto &st:STATIONS)if(id==st.id)return &st;return nullptr;}
 static int station_song_at(const StationList *l,unsigned sec){int k=-1;for(unsigned i=0;i<l->n&&l->songs[i].sec<=sec;i++)k=(int)i;return k;}
@@ -270,11 +278,35 @@ static std::string status(){if(account_failed())net_probe();   /* vi-ytm 2.1: no
   for(unsigned i=0;i<st->n;i++){if(i)o+=',';o+="{\"title\":"+quote(st->songs[i].title)+",\"artist\":"+quote(st->songs[i].artist)+"}";}
   return o+"]";}()+",\"history\":["+[&]{std::string h;for(size_t i=0;i<history_.size();i++){if(i)h+=',';h+="{\"id\":"+quote(history_[i].id)+",\"title\":"+quote(history_[i].title)+",\"artist\":"+quote(history_[i].artist)+"}";}return h;}()+"]"+",\"account\":"+account_json()+",\"net\":{\"kind\":\""+(net_.kind==NetCheck::dns_blocked?"dns":net_.kind==NetCheck::offline?"offline":"")+"\",\"blocked\":["+[&]{std::string o;for(size_t i=0;i<net_.blocked.size();i++){if(i)o+=',';o+=quote(net_.blocked[i]);}return o;}()+"]}"+",\"game\":"+diag+",\"queue\":[";for(size_t i=0;i<queue_.size();i++){if(i)s+=',';const StationList *qs=station_of(queue_[i].id);   /* a station shows its name and game (loaded from the page, its title was the video id) */
   s+="{\"id\":"+quote(queue_[i].id)+",\"title\":"+quote(qs?std::string(qs->name):queue_[i].title)+",\"artist\":"+quote(qs?std::string(qs->game):queue_[i].artist)+"}";}return s+"]}";}
+/* vi-ytm 2.1: what the FruitBasket phone app shows, small enough to ask for every second: what plays, the settings,
+   the sign-in, the network check and one page of the queue (a GTA station: its songs), not the whole queue and history
+   /api/status carries. off < 0: the page with the song playing. cover: changes when /api/phone/cover has a new picture. */
+static std::mutex pcov_m_;static std::vector<unsigned char> pcover_;static unsigned pcover_gen_;
+static std::string phone_status(int off,int n,const std::string&ip){
+ std::lock_guard<std::mutex> lock(mutex_);
+ unsigned pos=(unsigned)(play_frames_.load()/48000),len=(unsigned)length_s_;const StationList *st=index_<queue_.size()?station_of(queue_[index_].id):nullptr;
+ int st_cur=-1;if(st){st_cur=station_song_at(st,pos);if(st_cur>=0){unsigned from=st->songs[st_cur].sec,to=st_cur+1<(int)st->n?st->songs[st_cur+1].sec:len;pos-=from;len=to>from?to-from:0;}}
+ bool track=index_<queue_.size();std::string title=live_title_,artist=live_artist_;
+ if(title.empty())title=!title_.empty()?title_:track?queue_[index_].title:"";
+ if(artist.empty()&&track)artist=queue_[index_].artist;
+ unsigned gen;{std::lock_guard<std::mutex> c(pcov_m_);gen=pcover_gen_;}
+ std::string s="{\"id\":"+quote(track?queue_[index_].id:"")+",\"title\":"+quote(title)+",\"artist\":"+quote(artist)+",\"name\":"+quote(name_)+",\"state\":"+quote(state_)+",\"error\":"+quote(error_)+
+  ",\"lang\":\""+(ui_es()?"es":"en")+"\",\"paused\":"+(paused_?"true":"false")+",\"stopped\":"+(stopped_?"true":"false")+",\"track\":"+(track?"true":"false")+
+  ",\"shuffle\":"+(shuffle_?"true":"false")+",\"endless\":"+(endless_?"true":"false")+",\"notify\":"+(notify_?"true":"false")+",\"podcast\":"+(podcast_?"true":"false")+
+  ",\"volume\":"+std::to_string(volume_)+",\"tpos\":"+std::to_string(pos)+",\"tlen\":"+std::to_string(len)+",\"cover\":"+std::to_string(gen)+
+  ",\"account\":"+account_json()+",\"net\":\""+(net_.kind==NetCheck::dns_blocked?"dns":net_.kind==NetCheck::offline?"offline":"")+"\""+",\"ip\":"+quote(ip);
+ size_t total=st?st->n:queue_.size();int cur=st?st_cur:track?(int)index_:-1;
+ if(n<1)n=1;if(n>32)n=32;if(off<0)off=cur>0?cur/n*n:0;if(total&&(size_t)off>=total)off=(int)((total-1)/n*n);
+ s+=",\"q\":{\"station\":"+std::string(st?"true":"false")+",\"total\":"+std::to_string(total)+",\"cur\":"+std::to_string(cur)+",\"off\":"+std::to_string(off)+",\"rows\":[";
+ for(size_t i=(size_t)off,k=0;i<total&&k<(size_t)n;i++,k++){if(k)s+=',';
+  if(st)s+="{\"id\":"+quote(queue_[index_].id)+",\"title\":"+quote(st->songs[i].title)+",\"artist\":"+quote(st->songs[i].artist)+"}";
+  else{const StationList *qs=station_of(queue_[i].id);s+="{\"id\":"+quote(queue_[i].id)+",\"title\":"+quote(qs?std::string(qs->name):queue_[i].title)+",\"artist\":"+quote(qs?std::string(qs->game):queue_[i].artist)+"}";}}
+ return s+"]}}";}
 /* one playlist load (its own thread): plays as soon as the first page is in, the rest is added while it plays; a newer
    load (load_gen) stops it. The saved song is looked for in every page until found. */
 static void loader(std::string load,std::string hint,unsigned mine){
  std::string name,error;bool first=true,restoring,restoring_moved=false;
- {std::lock_guard<std::mutex> lock(mutex_);restoring=!saved_track_.empty()&&(load==url_||url_.empty());podcast_=false;}
+ {std::lock_guard<std::mutex> lock(mutex_);restoring=!saved_track_.empty()&&(load==url_||url_.empty()||pick_track_);pick_track_=false;podcast_=false;}
  /* vi-ytm 2.0: a podcast gets its own cover on the wheel and starts at its newest episode (shuffle or not) */
  bool pod=false;{std::string lid=source_id(load,"list"),pn,pc;if(!lid.empty()&&podcast_info(lid,pn,pc)&&!pc.empty()){pod=true;
   std::lock_guard<std::mutex> lock(mutex_);if(load_gen.load()!=mine)return;podcast_=true;cover_=pc;if(hint.empty())hint=pn;yt::log::line("podcast %s: \"%s\"",lid.c_str(),pn.c_str());}}
@@ -310,8 +342,32 @@ static void skip_or_stop(size_t idx,unsigned epoch,const std::string&why,const c
  if(queue_.size()>1&&++fails_<8){index_=step_locked(idx,1);generation++;yt::log::line("song %zu can't be played (%s): skipped",idx,why.c_str());save_locked();}
  else{fails_=0;state_=state;stopped_=true;}
 }
+/* vi-ytm 2.1: songs are fetched in threads of their own and the player never waits for one that is no longer wanted.
+   Before, choosing a song waited until YouTube had answered for the previous one and for the next in line: up to 5
+   clients, 8 s each, several rounds, when it refuses some of them ("can't choose songs, everything stays loading"). */
+struct Fetch{std::string id;std::atomic<unsigned> cancel{0};std::atomic<bool> done{false};Song song;};
+static std::atomic<int> fetching_{0};
+static const int kFetchMax=6;   /* threads at once, the abandoned ones included (each ends at its next answer) */
+static std::shared_ptr<Fetch> fetch_start(const Track &track){
+ auto f=std::make_shared<Fetch>();f->id=track.id;fetching_++;
+ std::thread([f,track]{Song s;s.track=track;try{s=source_song(track,f->cancel,0);}catch(const std::exception &e){s=Song{};s.track=track;s.error=e.what();}
+  if(!f->cancel.load())f->song=std::move(s);f->done=true;fetching_--;}).detach();
+ return f;
+}
+/* the song of f, or a new try when f is null or failed; false = something else was chosen meanwhile (a fetch still
+   running is left in f: the same song may be asked for again) */
+static bool fetch_wait(std::shared_ptr<Fetch> &f,const Track &track,unsigned epoch,Song &song){
+ for(int tries=f?0:1;tries<2;tries++){
+  if(!f){long long t=steady_ms();   /* several under way: many presses in a row, only the last one is worth asking for */
+   for(int n;(n=fetching_.load())>=kFetchMax||(n>1&&steady_ms()-t<300);){if(generation.load()!=epoch)return false;switch_due();wait_ms(20);}
+   f=fetch_start(track);}
+  while(!f->done.load()){if(generation.load()!=epoch)return false;switch_due();wait_ms(20);}
+  song=std::move(f->song);f.reset();if(song.ready())break;
+ }
+ return generation.load()==epoch;
+}
 static void player(){
- std::future<Song> ahead;std::string ahead_id;Song last_song;std::shared_ptr<std::atomic<unsigned>> ahead_cancel;
+ std::shared_ptr<Fetch> ahead;Song last_song;
  for(;;){unsigned epoch;Track track;size_t idx;std::string load,hint;
   {std::lock_guard<std::mutex> lock(mutex_);epoch=generation.load();load=pending_;pending_.clear();hint=pending_name_;pending_name_.clear();if(!load.empty())state_=L("Cargando playlist","Loading playlist");}
   if(!load.empty()){{std::lock_guard<std::mutex> lock(mutex_);loading_=true;
@@ -323,8 +379,7 @@ static void player(){
   Song song;
   if(last_song.ready()&&last_song.track.id==track.id)song=std::move(last_song);   /* same recording again (a jump inside a station): no new download */
   last_song=Song{};
-  if(!song.ready()&&ahead.valid()){if(ahead_id!=track.id)ahead_cancel->store(1);auto cached=ahead.get();if(ahead_id==track.id&&cached.ready())song=std::move(cached);}
-  if(!song.ready()&&generation.load()==epoch)song=source_song(track,generation,epoch);
+  if(!song.ready()){if(ahead&&ahead->id!=track.id){ahead->cancel=1;ahead.reset();}if(!fetch_wait(ahead,track,epoch,song))continue;}
   if(generation.load()!=epoch)continue;
   if(!song.ready()){skip_or_stop(idx,epoch,song.error,L("No se pudo reproducir la cancion","Could not play the song"));continue;}
   /* endless radio: the last song of the queue started, so what YouTube plays after it is added now (while it plays) */
@@ -332,8 +387,11 @@ static void player(){
    static std::string endless_done;if(at_end&&endless_done==track.id)at_end=false;if(at_end)endless_done=track.id;
    if(at_end&&station_of(track.id)){const StationList *st=station_of(track.id);int n=(int)(sizeof STATIONS/sizeof STATIONS[0]);const StationList &nx=STATIONS[((st-STATIONS)+1)%n];
     std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch){bool have=false;for(auto&t:queue_)if(t.id==nx.id)have=true;if(!have){queue_.push_back({nx.id,nx.name,nx.game});if(shuffle_)sync_order_locked();yt::log::line("endless radio: next station %s",nx.name);}}at_end=false;}
-   if(at_end){auto more=source_related(track.id,song.length_s>=20*60);std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch&&!more.empty()){std::set<std::string> have;for(auto&t:queue_)have.insert(t.id);size_t added=0;
-    for(auto&t:more)if(queue_.size()<2000&&have.insert(t.id).second){queue_.push_back(t);added++;}if(shuffle_)sync_order_locked();yt::log::line("endless radio: %zu songs added after %s",added,track.id.c_str());}}}
+   if(at_end){auto done=std::make_shared<std::atomic<bool>>(false);
+    std::thread([done,track,epoch,lng=song.length_s>=20*60]{auto more=source_related(track.id,lng);{std::lock_guard<std::mutex> lock(mutex_);if(generation.load()==epoch&&!more.empty()){std::set<std::string> have;for(auto&t:queue_)have.insert(t.id);size_t added=0;
+    for(auto&t:more)if(queue_.size()<2000&&have.insert(t.id).second){queue_.push_back(t);added++;}if(shuffle_)sync_order_locked();yt::log::line("endless radio: %zu songs added after %s",added,track.id.c_str());}}*done=true;}).detach();
+    while(!done->load()&&generation.load()==epoch){switch_due();wait_ms(20);}
+    if(!done->load())endless_done.clear();}}   /* something else was chosen first: asked again the next time */
   unsigned long long skip=0;
   Track next;{std::lock_guard<std::mutex> lock(mutex_);if(generation.load()!=epoch)continue;title_=song.track.title;state_=L("Reproduciendo","Playing");next=queue_[step_locked(idx,1)];
    if(!resume_id_.empty()&&resume_id_==track.id){skip=resume_frames_;resume_id_.clear();resume_frames_=0;}   /* only for that song: a load in progress may start the old queue for a moment */
@@ -342,9 +400,9 @@ static void player(){
    save_locked();}
   if(notify_&&!station_of(song.track.id)){std::string m="♪ "+song.track.title+(song.track.artist.empty()?"":" · "+song.track.artist);radio_notify(m.c_str());}
   if(skip)yt::log::line("resuming %s at %llu s",track.id.c_str(),skip/48000);
-  if(!(ahead.valid()&&ahead_id==next.id)&&next.id!=song.track.id){   /* already on its way (a jump inside a station restarts this one) */
-   if(ahead.valid()){ahead_cancel->store(1);ahead.get();}
-   ahead_id=next.id;ahead_cancel=std::make_shared<std::atomic<unsigned>>(0);{auto tok=ahead_cancel;ahead=std::async(std::launch::async,[next,tok]{return source_song(next,*tok,0);});}}
+  if(!(ahead&&ahead->id==next.id)&&next.id!=song.track.id){   /* already on its way (a jump inside a station restarts this one) */
+   if(ahead){ahead->cancel=1;ahead.reset();}
+   if(fetching_.load()<kFetchMax)ahead=fetch_start(next);}
   const StationList *sl=station_of(song.track.id);int live_k=-2;std::string disp_title=song.track.title,disp_artist=song.track.artist;
   /* a station shows the song at its start position at once (console 2026-12-10: the video's title flashed on the wheel
      before the song's name) */
@@ -390,6 +448,7 @@ static bool icon_get(const std::string&key,const std::string&url,const std::stri
  from=url;if((url.empty()||!cover_from_url(url,out))&&(alt.empty()||!cover_from_url(from=alt,out)))return false;
  std::lock_guard<std::mutex> l(icm_);icc_[key]=out;
  if(key.rfind("song:",0)==0){static std::deque<std::string> songs;songs.push_back(key);while(songs.size()>64){icc_.erase(songs.front());songs.pop_front();}}   /* vi-ytm 2.1: a cover per song, the last 64 kept */
+ if(key.rfind("u:",0)==0){static std::deque<std::string> pics;pics.push_back(key);while(pics.size()>64){icc_.erase(pics.front());pics.pop_front();}}   /* the phone's list pictures (phone_thumb) */
  return true;}
 static std::string pl_key(const std::string&id){return "pl:https://music.youtube.com/playlist?list="+id;}
 static std::string https_or_empty(const std::string&u){return u.rfind("https://",0)==0?u:std::string();}
@@ -420,7 +479,7 @@ static void icon_worker(){
   if(!pre&&(have_pls||tick>600)){pre=true;std::thread(icon_prefetch).detach();}
   if(key==last)continue;last=key;
   if(!next_cover.empty())std::thread([next_cover]{std::vector<unsigned char> px;std::string f;icon_get("song:"+next_cover,"https://i.ytimg.com/vi/"+next_cover+"/hqdefault.jpg","",px,f);}).detach();   /* the next song's cover ready ahead */
-  if(key=="default"){radio_icon_set("default",nullptr);continue;}
+  if(key=="default"){radio_icon_set("default",nullptr);{std::lock_guard<std::mutex> c(pcov_m_);pcover_.clear();pcover_gen_++;}continue;}
   std::vector<unsigned char> rgba;std::string from;
   if(icon_get(key,url,alt,rgba,from)){
    std::string tex=key;
@@ -429,27 +488,61 @@ static void icon_worker(){
     if(tex.empty())tex=key;
     else if(!radio_icon_known(tex.c_str())&&radio_icon_room()<=24){   /* few pictures left in this game: the playlist's cover */
      std::vector<unsigned char> pl;std::string pf;
-     if(!pl_key_alt.empty()&&icon_get(pl_key_alt,pl_url_alt,"",pl,pf)){radio_icon_set(pl_key_alt.c_str(),pl.data());yt::log::line("icon: %s: %d pictures left in this game, the playlist's cover",key.c_str(),radio_icon_room());}
+     if(!pl_key_alt.empty()&&icon_get(pl_key_alt,pl_url_alt,"",pl,pf)){radio_icon_set(pl_key_alt.c_str(),pl.data());{std::lock_guard<std::mutex> c(pcov_m_);pcover_=pl;pcover_gen_++;}yt::log::line("icon: %s: %d pictures left in this game, the playlist's cover",key.c_str(),radio_icon_room());}
      else radio_icon_set("default",nullptr);
      continue;}}
-   radio_icon_set(tex.c_str(),rgba.data());yt::log::line("icon: %s%s%s from %s",key.c_str(),tex==key?"":" as ",tex==key?"":tex.c_str(),from.c_str());}
-  else{yt::log::line("icon: %s: no picture from %s: Miami YT",key.c_str(),url.c_str());radio_icon_set("default",nullptr);}
+   {std::lock_guard<std::mutex> c(pcov_m_);pcover_=rgba;pcover_gen_++;}radio_icon_set(tex.c_str(),rgba.data());yt::log::line("icon: %s%s%s from %s",key.c_str(),tex==key?"":" as ",tex==key?"":tex.c_str(),from.c_str());}
+  else{yt::log::line("icon: %s: no picture from %s: Miami YT",key.c_str(),url.c_str());radio_icon_set("default",nullptr);std::lock_guard<std::mutex> l(pcov_m_);pcover_.clear();pcover_gen_++;}
  }
 }
 static std::string lan_ip();
 static int bind_socket(int type,int port,bool loopback){int fd=socket(AF_INET,type,0);if(fd<0)return -1;int one=1;if(type==SOCK_STREAM)setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&one,sizeof one);sockaddr_in a{};a.sin_family=AF_INET;a.sin_port=htons(port);a.sin_addr.s_addr=htonl(loopback?INADDR_LOOPBACK:INADDR_ANY);if(bind(fd,(sockaddr*)&a,sizeof a)){close(fd);return -1;}return fd;}
 static bool send_all(int fd,const std::string&s){size_t p=0;while(p<s.size()){ssize_t n=send(fd,s.data()+p,s.size()-p,MSG_NOSIGNAL);if(n<=0)return false;p+=(size_t)n;}return true;}
 static void reply(int fd,int code,const char*type,const std::string&body,const char*cache="no-store"){std::string h="HTTP/1.1 "+std::to_string(code)+(code==200?" OK\r\n":" Error\r\n")+"Content-Type: "+type+"\r\nContent-Length: "+std::to_string(body.size())+"\r\nConnection: close\r\nCache-Control: "+cache+"\r\nX-Content-Type-Options: nosniff\r\n\r\n";send_all(fd,h);send_all(fd,body);}
+/* vi-ytm 2.1: a list row's cover for the phone app, 128 x 128 RGBA: ?v=<video id>, or ?u=<a picture on YouTube's
+   picture hosts (ytimg, ggpht, googleusercontent, gstatic)>. The server answers one request at a time, so it is downloaded in the background: 202 until it is
+   ready, 404 when there is none. */
+static std::mutex th_m_;static std::set<std::string> th_busy_,th_none_;
+static std::string qparam(const std::string&path,const char*name){size_t q=path.find('?');if(q==std::string::npos)return "";std::string n=std::string(name)+"=";
+ for(size_t p=q+1;p<path.size();){size_t e=path.find('&',p);if(e==std::string::npos)e=path.size();if(!path.compare(p,n.size(),n))return url_decode(path.substr(p+n.size(),e-p-n.size()));p=e+1;}return "";}
+static bool thumb_url_ok(const std::string&u){if(u.rfind("https://",0)!=0||u.size()>600)return false;size_t e=u.find_first_of("/?#",8);std::string h=u.substr(8,e==std::string::npos?std::string::npos:e-8);
+ auto ends=[&](const char*d){size_t n=strlen(d);return h.size()>n&&!h.compare(h.size()-n,n,d)&&h[h.size()-n-1]=='.';};
+ for(char c:h)if(!isalnum((unsigned char)c)&&c!='.'&&c!='-')return false;return ends("ytimg.com")||ends("ggpht.com")||ends("googleusercontent.com")||ends("gstatic.com");}
+/* vi-ytm 2.1: a playlist's songs for the phone app (GET /api/playlist?list=ID, up to 1000), read on its own thread so the
+   status the phone polls keeps coming meanwhile */
+static void playlist_songs(int fd,const std::string&list){
+ if(list.empty()||list.size()>80||!std::all_of(list.begin(),list.end(),[](char c){return isalnum((unsigned char)c)||c=='_'||c=='-';})){reply(fd,404,"text/plain","");return;}
+ int own=dup(fd);if(own<0){reply(fd,503,"text/plain","");return;}
+ std::thread([own,list]{timeval t{30,0};setsockopt(own,SOL_SOCKET,SO_SNDTIMEO,&t,sizeof t);std::string name,error;std::vector<Track> songs;
+  source_playlist("https://music.youtube.com/playlist?list="+list,name,error,[&](const std::vector<Track>&t){songs=t;return t.size()<1000;});
+  if(songs.size()>1000)songs.resize(1000);if(!error.empty()&&songs.empty())net_probe();
+  std::string j="{\"error\":"+quote(songs.empty()?error:std::string())+",\"name\":"+quote(name)+",\"songs\":[";
+  for(size_t i=0;i<songs.size();i++){if(i)j+=',';j+="{\"id\":"+quote(songs[i].id)+",\"title\":"+quote(songs[i].title)+",\"artist\":"+quote(songs[i].artist)+"}";}
+  reply(own,200,"application/json; charset=utf-8",j+"]}");close(own);
+  yt::log::line("phone: playlist %s, %zu songs%s%s",list.c_str(),songs.size(),error.empty()?"":": ",error.c_str());}).detach();}
+static void phone_thumb(int fd,const std::string&path){
+ std::string v=qparam(path,"v"),u=qparam(path,"u"),key,url;
+ bool vid=v.size()==11&&std::all_of(v.begin(),v.end(),[](char c){return isalnum((unsigned char)c)||c=='_'||c=='-';});
+ if(vid){key="song:"+v;url="https://i.ytimg.com/vi/"+v+"/hqdefault.jpg";}else if(thumb_url_ok(u)){key="u:"+u;url=u;}else{reply(fd,404,"text/plain","");return;}
+ {std::lock_guard<std::mutex> l(icm_);auto it=icc_.find(key);if(it!=icc_.end()&&it->second.size()==65536){reply(fd,200,"application/octet-stream",std::string((const char*)it->second.data(),it->second.size()));return;}}
+ std::lock_guard<std::mutex> l(th_m_);
+ if(th_none_.count(key)){reply(fd,404,"text/plain","");return;}
+ if(!th_busy_.count(key)&&th_busy_.size()<4){th_busy_.insert(key);std::thread([key,url]{std::vector<unsigned char> px;std::string f;bool ok=icon_get(key,url,"",px,f);
+  std::lock_guard<std::mutex> g(th_m_);th_busy_.erase(key);if(!ok){if(th_none_.size()>500)th_none_.clear();th_none_.insert(key);}}).detach();}
+ reply(fd,202,"text/plain","");}
 static void request(int fd){
  timeval timeout{2,0};setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof timeout);setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof timeout);std::string raw;char chunk[2048];size_t end=std::string::npos;
  while((end=raw.find("\r\n\r\n"))==std::string::npos){ssize_t n=recv(fd,chunk,sizeof chunk,0);if(n<=0||raw.size()+(size_t)n>12288)return;raw.append(chunk,(size_t)n);}
  auto first=raw.find("\r\n");std::string line=raw.substr(0,first);bool get=line.rfind("GET ",0)==0,post=line.rfind("POST ",0)==0;auto space=line.find(' ');auto space2=line.find(' ',space+1);if(space==std::string::npos||space2==std::string::npos)return;std::string path=line.substr(space+1,space2-space-1);
- if(get){if(path=="/")reply(fd,200,"text/html; charset=utf-8",WEB_UI);else if(path=="/bg.jpg")reply(fd,200,"image/jpeg",std::string((const char*)BG_JPG,sizeof BG_JPG),"public, max-age=86400");else if(path=="/logo.png")reply(fd,200,"image/png",app_icon_png(),"public, max-age=86400");else if(path=="/app")reply(fd,200,"text/html; charset=utf-8",app_page(lan_ip(),9201));else if(path.rfind("/api/podcasts?q=",0)==0){std::string q=url_decode(path.substr(16));if(q.size()>200)q.resize(200);std::string e;auto l=q.empty()?std::vector<Found>{}:podcast_search(q,e);if(!e.empty())net_probe();std::string j="{\"error\":"+quote(e)+",\"podcasts\":[";for(size_t i=0;i<l.size();i++){if(i)j+=',';j+="{\"id\":"+quote(l[i].id)+",\"title\":"+quote(l[i].title)+",\"artist\":"+quote(l[i].artist)+",\"thumb\":"+quote(l[i].thumb)+"}";}reply(fd,200,"application/json; charset=utf-8",j+"]}");}
- else if(path.rfind("/api/search?q=",0)==0){std::string q=url_decode(path.substr(14));if(q.size()>200)q.resize(200);std::string e;auto l=q.empty()?std::vector<Found>{}:source_search(q,e);if(!e.empty())net_probe();std::string j="{\"error\":"+quote(e)+",\"songs\":[";for(size_t i=0;i<l.size();i++){if(i)j+=',';j+="{\"id\":"+quote(l[i].id)+",\"title\":"+quote(l[i].title)+",\"artist\":"+quote(l[i].artist)+",\"thumb\":"+quote(l[i].thumb)+"}";}reply(fd,200,"application/json; charset=utf-8",j+"]}");}else if(path=="/api/status")reply(fd,200,"application/json; charset=utf-8",status());else if(path=="/api/account/playlists"){std::string e;auto l=account_playlists(e);if(!e.empty())net_probe();if(!l.empty()){std::lock_guard<std::mutex> lock(mutex_);pls_=l;}std::string j="{\"error\":"+quote(e)+",\"playlists\":[";for(size_t i=0;i<l.size();i++){if(i)j+=',';j+="{\"id\":"+quote(l[i].id)+",\"title\":"+quote(l[i].title)+",\"subtitle\":"+quote(l[i].subtitle)+",\"thumb\":"+quote(l[i].thumb)+"}";}reply(fd,200,"application/json; charset=utf-8",j+"]}");}else reply(fd,404,"text/plain",L("Ruta no encontrada","Not found"));return;}
+ if(get){if(path=="/")reply(fd,200,"text/html; charset=utf-8",WEB_UI);else if(path=="/bg.jpg")reply(fd,200,"image/jpeg",std::string((const char*)BG_JPG,sizeof BG_JPG),"public, max-age=86400");else if(path=="/logo.png")reply(fd,200,"image/png",app_icon_png(),"public, max-age=86400");else if(path=="/app")reply(fd,200,"text/html; charset=utf-8",app_page(lan_ip(),9201));else if(path=="/api/phone"||path.rfind("/api/phone?",0)==0){int off=-1,n=12;auto o=path.find("off=");if(o!=std::string::npos)off=atoi(path.c_str()+o+4);auto k=path.find("n=",path.find('?'));if(k!=std::string::npos&&(path[k-1]=='?'||path[k-1]=='&'))n=atoi(path.c_str()+k+2);reply(fd,200,"application/json; charset=utf-8",phone_status(off,n,lan_ip()));}else if(path=="/api/phone/qr"){auto ip=lan_ip();auto px=ip.empty()?std::vector<unsigned char>{}:qr_rgba128("http://"+ip+":9201/");if(px.size()==65536)reply(fd,200,"application/octet-stream",std::string((const char*)px.data(),px.size()));else reply(fd,404,"text/plain","");}else if(path.rfind("/api/playlist?",0)==0)playlist_songs(fd,qparam(path,"list"));else if(path.rfind("/api/phone/thumb?",0)==0)phone_thumb(fd,path);else if(path=="/api/phone/cover"){std::vector<unsigned char> px;{std::lock_guard<std::mutex> c(pcov_m_);px=pcover_;}if(px.size()==65536)reply(fd,200,"application/octet-stream",std::string((const char*)px.data(),px.size()));else reply(fd,404,"text/plain","");}else if(path.rfind("/api/podcasts?q=",0)==0){std::string q=url_decode(path.substr(16));if(q.size()>200)q.resize(200);std::string e;auto l=q.empty()?std::vector<Found>{}:podcast_search(q,e);if(!e.empty())net_probe();std::string j="{\"error\":"+quote(e)+",\"podcasts\":[";for(size_t i=0;i<l.size();i++){if(i)j+=',';j+="{\"id\":"+quote(l[i].id)+",\"title\":"+quote(l[i].title)+",\"artist\":"+quote(l[i].artist)+",\"thumb\":"+quote(l[i].thumb)+"}";}reply(fd,200,"application/json; charset=utf-8",j+"]}");}
+ else if(path.rfind("/api/search?q=",0)==0){std::string q=url_decode(path.substr(14));if(q.size()>200)q.resize(200);std::string e;auto l=q.empty()?std::vector<Found>{}:source_search(q,e);if(!e.empty())net_probe();std::string j="{\"error\":"+quote(e)+",\"songs\":[";for(size_t i=0;i<l.size();i++){if(i)j+=',';j+="{\"id\":"+quote(l[i].id)+",\"title\":"+quote(l[i].title)+",\"artist\":"+quote(l[i].artist)+",\"thumb\":"+quote(l[i].thumb)+"}";}reply(fd,200,"application/json; charset=utf-8",j+"]}");}else if(path=="/api/status")reply(fd,200,"application/json; charset=utf-8",status());else if(path=="/api/account/playlists"){std::string e;auto l=account_playlists(e);if(!e.empty())net_probe();if(!l.empty()){std::lock_guard<std::mutex> lock(mutex_);pls_=l;}std::string j="{\"error\":"+quote(e)+",\"playlists\":[";for(size_t i=0;i<l.size();i++){if(i)j+=',';j+="{\"id\":"+quote(l[i].id)+",\"title\":"+quote(l[i].title)+",\"subtitle\":"+quote(l[i].subtitle)+",\"thumb\":"+quote(l[i].thumb)+"}";}reply(fd,200,"application/json; charset=utf-8",j+"]}");}else if(path=="/api/account/home"){std::string e;std::vector<AccountPlaylist> l;bool old=false;
+ {std::lock_guard<std::mutex> g(home_m_);l=home_;old=std::chrono::steady_clock::now()-home_t_>std::chrono::hours(1);}
+ if(l.empty()){l=account_home(e);if(!e.empty())net_probe();if(!l.empty()){std::lock_guard<std::mutex> g(home_m_);home_=l;home_t_=std::chrono::steady_clock::now();}}
+ else if(old)home_refresh();std::string j="{\"error\":"+quote(e)+",\"playlists\":[";for(size_t i=0;i<l.size();i++){if(i)j+=',';j+="{\"id\":"+quote(l[i].id)+",\"title\":"+quote(l[i].title)+",\"subtitle\":"+quote(l[i].subtitle)+",\"thumb\":"+quote(l[i].thumb)+"}";}reply(fd,200,"application/json; charset=utf-8",j+"]}");}else reply(fd,404,"text/plain",L("Ruta no encontrada","Not found"));return;}
  if(!post){reply(fd,405,"text/plain",L("Metodo no permitido","Method not allowed"));return;}
  size_t length=0;bool marker=false;for(size_t p=first+2;p<end;){auto e=raw.find("\r\n",p);auto h=raw.substr(p,e-p);if(!strncasecmp(h.c_str(),"Content-Length:",15)){char*tail=nullptr;long n=strtol(h.c_str()+15,&tail,10);if(n<0||n>4096||!tail||*tail){reply(fd,413,"text/plain",L("Solicitud demasiado grande","Request too large"));return;}length=(size_t)n;}if(!strncasecmp(h.c_str(),"X-VI-YTM:",9)){auto value=h.substr(9);value.erase(0,value.find_first_not_of(" \t"));if(value=="1")marker=true;}p=e+2;}
  if(!marker){reply(fd,403,"text/plain",L("Cabecera requerida","Header required"));return;}size_t body_at=end+4;while(raw.size()-body_at<length){ssize_t n=recv(fd,chunk,std::min(sizeof chunk,length-(raw.size()-body_at)),0);if(n<=0)return;raw.append(chunk,(size_t)n);}yyjson_doc*d=yyjson_read(raw.data()+body_at,length,0);if(!d){reply(fd,400,"text/plain",L("JSON no valido","Invalid JSON"));return;}auto*r=yyjson_doc_get_root(d);bool valid=false;
- if(path=="/api/load"){auto u=string_get(r,"url");if(!source_id(u,"list").empty()||source_id(u,"v").size()==11){std::lock_guard<std::mutex> lock(mutex_);pending_=u;pending_name_=string_get(r,"name").substr(0,120);{auto cv=string_get(r,"cover");cover_=cv.rfind("https://",0)==0&&cv.size()<600?cv:std::string();}generation++;station_live_locked(station_of(source_id(u,"v")));live_title_.clear();live_artist_.clear();valid=true;}}
+ if(path=="/api/load"){auto u=string_get(r,"url");if(!source_id(u,"list").empty()||source_id(u,"v").size()==11){std::lock_guard<std::mutex> lock(mutex_);pending_=u;pending_name_=string_get(r,"name").substr(0,120);{auto tk=string_get(r,"track");if(source_id(tk,"v").size()==11||tk.size()==11){saved_track_=tk.size()==11?tk:source_id(tk,"v");pick_track_=true;}}{auto cv=string_get(r,"cover");cover_=cv.rfind("https://",0)==0&&cv.size()<600?cv:std::string();}generation++;station_live_locked(station_of(source_id(u,"v")));live_title_.clear();live_artist_.clear();valid=true;}}
  else if(path=="/api/playnow"){auto id=string_get(r,"id");if(source_id(id,"v").size()==11){play_now({id,string_get(r,"title").substr(0,200),string_get(r,"artist").substr(0,120)});valid=true;}}
  else if(path=="/api/playnext"){auto id=string_get(r,"id");if(source_id(id,"v").size()==11){play_next({id,string_get(r,"title").substr(0,200),string_get(r,"artist").substr(0,120)});valid=true;}}
  else if(path=="/api/account/login"){account_login();valid=true;}
@@ -477,5 +570,7 @@ int main(){
  mkdir(ROOT,0777);mkdir("/data/vi-ytm/radio",0777);yt::log::open("/data/vi-ytm/radio.log");curl_global_init(CURL_GLOBAL_DEFAULT);state_=L("Preparando radio","Getting the radio ready");load_settings();account_init("/data/vi-ytm/auth.json");
  yt::log::line("Miami YTRadio: HTTP 9201, radio-only, native HTTPS and audio");
  pthread_t game;pthread_create(&game,nullptr,radio_game_run,nullptr);std::thread(player).detach();std::thread([]{wait_ms(20000);playlists_refresh();}).detach();   /* the account's playlists, for R2 / L2 held */if(access("/data/vi-ytm/icon-off.txt",F_OK)!=0)std::thread(icon_worker).detach();   /* vi-ytm 1.0.6: the wheel icon follows what plays (each picture keeps its own use count, so the game never frees it); icon-off.txt turns it off */std::thread(controls,udp).detach();std::thread(announce).detach();std::thread([]{wait_ms(15000);net_probe();}).detach();   /* vi-ytm 2.1: a DNS block is told at start, before the first song fails */std::thread([]{home_app_install(9201);}).detach();
+ std::thread(phone_app_install).detach();
+ std::thread([]{std::this_thread::sleep_for(std::chrono::seconds(20));home_refresh();}).detach();   /* vi-ytm 2.1: the optional iFruit app, only where FruitBasket is installed */
  for(;;){int client=accept(server,nullptr,nullptr);if(client>=0){request(client);close(client);}else wait_ms(50);}
 }
